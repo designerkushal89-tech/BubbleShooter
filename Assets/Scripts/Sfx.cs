@@ -6,8 +6,13 @@ namespace Bubble3D
     // Synthesised sound effects, no audio files needed.
     public class Sfx : MonoBehaviour
     {
-        public bool muted;
-        AudioSource src;
+        public bool muted; AudioSource src, music;
+        public bool MusicOn { get { return PlayerPrefs.GetInt("bubble3d-music", 1) == 1; } set { PlayerPrefs.SetInt("bubble3d-music", value ? 1 : 0); PlayerPrefs.Save(); Music(); } }
+        public void Music()
+        {
+            if (music == null) { music = gameObject.AddComponent<AudioSource>(); music.clip = Resources.Load<AudioClip>("Sfx/music"); music.loop = true; music.volume = .35f; }
+            if (music.clip == null) return; if (MusicOn && !music.isPlaying) music.Play(); else if (!MusicOn) music.Stop();
+        }
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         const int SR = 44100;
 

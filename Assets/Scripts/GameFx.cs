@@ -3,60 +3,31 @@ using UnityEngine;
 
 namespace Bubble3D
 {
-    // 3D cannon, light beam behind the shot, stars and glows.
+    // Light beam behind the shot, stars and glows.
     public partial class GameController
     {
-        static readonly Color CRed = ThemeData.Hex(0xc4202e), CGold = ThemeData.Hex(0xffb914), COrange = ThemeData.Hex(0xff8f12), CWood = ThemeData.Hex(0xa8562c), CGrey = ThemeData.Hex(0xb9bec8);
+        static readonly Color CGold = ThemeData.Hex(0xffb914);
         LineRenderer beam; float beamA, recoil, flashT, starT; Color beamCol = Color.white; readonly List<Vector3> beamPts = new List<Vector3>();
         Transform halo, flash; Material haloMat, flashMat; Mesh quad; readonly Dictionary<Color, Material> starMats = new Dictionary<Color, Material>(); Material glowMat;
 
-        GameObject Lathe(string n, Material m, Transform p, params float[] ry)
-        { var g = new GameObject(n); g.transform.SetParent(p, false); g.AddComponent<MeshFilter>().sharedMesh = Visuals.Lathe(ry); g.AddComponent<MeshRenderer>().sharedMaterial = m; return g; }
-        GameObject Ball(Material m, Transform p, Vector3 pos, float r) { var b = Visuals.MeshObject("core", m, p); b.transform.localPosition = pos; b.transform.localScale = Vector3.one * r; return b; }
         GameObject Glow(string n, Material m, Transform p) { var g = new GameObject(n); g.transform.SetParent(p, false); g.AddComponent<MeshFilter>().sharedMesh = quad; g.AddComponent<MeshRenderer>().sharedMaterial = m; return g; }
         static Material GlowMat(Texture t, Color c, int queue) { var m = Visuals.Sprite(); m.mainTexture = t; m.color = c; m.renderQueue = queue; return m; }
 
         void BuildCannon()
         {
-            quad = Quad();
-            Material red = Visuals.Gloss(CRed, 0), gold = Visuals.Gloss(CGold, 0), orange = Visuals.Gloss(COrange, 0), wood = Visuals.Gloss(CWood, 0), grey = Visuals.Gloss(CGrey, 0), dark = Visuals.Gloss(new Color(.1f, .06f, .05f), 0);
-            var c = new GameObject("Cannon").transform; c.SetParent(sceneRoot, false); c.position = new Vector3(0, SHOOT_Y, 0);
-            var sh = Glow("Shadow", GlowMat(Art.Dot(), new Color(0, 0, 0, .55f), 2930), c); sh.transform.localPosition = new Vector3(0, -3.35f, 1.2f); sh.transform.localScale = new Vector3(8.6f, 1.5f, 1);
-            // cart
-            Prim(PrimitiveType.Cube, wood, new Vector3(0, -2.05f, .2f), new Vector3(4.3f, 1f, 1.9f), c);
-            for (int i = -1; i <= 1; i++) Prim(PrimitiveType.Cube, dark, new Vector3(0, -2.05f + i * .33f, -.77f), new Vector3(4.1f, .04f, .03f), c);
-            for (int k = 0; k < 4; k++) Ball(grey, c, new Vector3(k % 2 == 0 ? -1.75f : 1.75f, k < 2 ? -1.78f : -2.32f, -.8f), .15f);
-            for (int k = -1; k <= 1; k += 2)
-            {
-                var w = new GameObject("Wheel").transform; w.SetParent(c, false); w.localPosition = new Vector3(k * 2.6f, -2f, -.2f); w.localRotation = Quaternion.Euler(0, k * 48, 0);
-                Visuals.MeshObject("wheel", orange, w); Visuals.MeshObject("tyre", wood, w);
-                for (int s = 0; s < 3; s++) Prim(PrimitiveType.Cube, orange, Vector3.zero, new Vector3(2.3f, .2f, .16f), w).transform.localRotation = Quaternion.Euler(0, 0, s * 60 + 15);
-                var hub = Ball(grey, w, Vector3.zero, .42f); hub.transform.localScale = new Vector3(.42f, .42f, .34f);
-            }
-            // barrel, points up along local y
-            barrelPivot = new GameObject("Barrel"); barrelPivot.transform.SetParent(c, false); var b = barrelPivot.transform;
-            Lathe("Bowl", gold, b, 0, -1.95f, .55f, -1.88f, 1.05f, -1.62f, 1.42f, -1.2f, 1.5f, -.9f);
-            Lathe("Body", red, b, 1.46f, -1f, 1.5f, -.4f, 1.42f, .8f, 1.22f, 2f);
-            Lathe("BandLow", gold, b, 1.44f, -1.25f, 1.64f, -1.2f, 1.68f, -.98f, 1.64f, -.76f, 1.46f, -.72f);
-            Lathe("BandTop", gold, b, 1.2f, 1.72f, 1.42f, 1.76f, 1.46f, 2f, 1.42f, 2.24f, 1.36f, 2.28f);
-            Lathe("Muzzle", gold, b, 1.36f, 2.26f, 1.62f, 2.34f, 1.7f, 2.66f, 1.66f, 2.96f, 1.52f, 3.04f, 1.2f, 3.02f, 1.1f, 2.7f);
-            foreach (float a in new[] { -52f, 0f, 52f })
-            { var d = new Vector3(Mathf.Sin(a * Mathf.Deg2Rad), 0, -Mathf.Cos(a * Mathf.Deg2Rad)); Ball(gold, b, d * 1.68f + Vector3.up * -.98f, .17f); Ball(gold, b, d * 1.7f + Vector3.up * 2.66f, .19f); }
-            var port = Visuals.MeshObject("port", gold, c); port.transform.localPosition = new Vector3(0, 0, -1.5f); // window that holds the loaded bubble
-            var back = Ball(dark, c, new Vector3(0, 0, -1.25f), 1f); back.transform.localScale = new Vector3(1.02f, 1.02f, .3f);
-
+            barrelPivot = new GameObject("Barrel"); barrelPivot.transform.SetParent(sceneRoot, false); barrelPivot.transform.position = new Vector3(0, SHOOT_Y, 0); var b = barrelPivot.transform; // turns with the aim
             beam = new GameObject("Beam").AddComponent<LineRenderer>(); beam.transform.SetParent(sceneRoot, false); beam.sharedMaterial = GlowMat(Art.Beam(), Color.white, 2960);
             beam.textureMode = LineTextureMode.Stretch; beam.numCornerVertices = 3; beam.useWorldSpace = true; beam.enabled = false; beam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             beam.widthCurve = new AnimationCurve(new Keyframe(0, 1.5f), new Keyframe(1, 2.05f));
             haloMat = GlowMat(Art.Dot(), new Color(1, .95f, .55f, .95f), 2965); halo = Glow("Halo", haloMat, sceneRoot).transform; halo.gameObject.SetActive(false);
-            flashMat = GlowMat(Art.Dot(), new Color(1, .97f, .7f, 1), 3010); flash = Glow("Flash", flashMat, b).transform; flash.localPosition = new Vector3(0, 3.1f, -.4f); flash.gameObject.SetActive(false);
-            glowMat = GlowMat(Art.Dot(), new Color(1, .93f, .45f, .9f), 2970);
+            flashMat = GlowMat(Art.Dot(), new Color(1, .97f, .7f, 1), 3010); flash = Glow("Flash", flashMat, b).transform; flash.localPosition = new Vector3(0, 1.2f, -.4f); flash.gameObject.SetActive(false);
+            glowMat = GlowMat(Art.Dot(), new Color(1, .93f, .45f, .9f), 2972);
         }
 
         void ShotFx()
         {
-            beamCol = moving.kind == "bomb" ? new Color(1, .8f, .2f) : moving.kind == "fire" ? new Color(1, .5f, .1f) : moving.kind == "rainbow" ? new Color(1, .55f, .85f) : theme.pal[Mathf.Clamp(moving.ci, 0, theme.pal.Length - 1)];
-            beamPts.Clear(); beamPts.Add(new Vector3(Mathf.Cos(angle) * 3.1f, SHOOT_Y + Mathf.Sin(angle) * 3.1f, .8f)); beamPts.Add(beamPts[0]); beamA = 1; recoil = 1; flashT = 1; starT = 0;
+            beamCol = moving.kind == "bomb" ? new Color(1, .8f, .2f) : moving.kind == "fire" ? new Color(.35f, .7f, 1) : moving.kind == "rainbow" ? new Color(1, .55f, .85f) : theme.pal[Mathf.Clamp(moving.ci, 0, theme.pal.Length - 1)];
+            beamPts.Clear(); beamPts.Add(new Vector3(Mathf.Cos(angle) * 1.2f, SHOOT_Y + Mathf.Sin(angle) * 1.2f, .8f)); beamPts.Add(beamPts[0]); beamA = 1; recoil = 1; flashT = 1; starT = 0;
             for (int i = 0; i < 10; i++) { float a = angle + Random.Range(-.9f, .9f), s = Random.Range(5f, 12f); Star(beamPts[0], new Vector3(Mathf.Cos(a) * s, Mathf.Sin(a) * s, 0), Random.Range(.35f, .7f), i % 2 == 0 ? Color.white : CGold); }
         }
         void BouncePoint() { if (beamPts.Count > 0 && moving != null) { beamPts[beamPts.Count - 1] = new Vector3(moving.x, moving.y, .8f); beamPts.Add(beamPts[beamPts.Count - 1]); } }
@@ -72,9 +43,46 @@ namespace Bubble3D
             var g = Glow("glow", glowMat, dynRoot); p.z = .9f; g.transform.position = p; g.transform.localScale = Vector3.one * 2.6f; fx.Add(new Fx { go = g, type = "glow", size = 3.6f });
             for (int i = 0; i < 2; i++) { float a = Random.value * 6.28f; Star(p + new Vector3(Mathf.Cos(a), Mathf.Sin(a)) * .5f, new Vector3(Mathf.Cos(a), Mathf.Sin(a)) * 4, Random.Range(.5f, 1.1f), i == 0 ? Color.white : CGold); }
         }
+        MaterialPropertyBlock mpb; Material ringMat, dotMat;
+        void Tint(GameObject g, Color c) { if (mpb == null) mpb = new MaterialPropertyBlock(); mpb.SetColor("_Color", c); g.GetComponent<Renderer>().SetPropertyBlock(mpb); }
+        void Soft(string type, Vector3 p, float size, float life, Color c, Vector3 v, float z)
+        {
+            if (ringMat == null) { ringMat = GlowMat(Art.RingTex(), Color.white, 3004); dotMat = GlowMat(Art.Dot(), Color.white, 3003); }
+            var g = Glow(type, type == "ring" ? ringMat : dotMat, dynRoot); p.z = z; g.transform.position = p; g.transform.localScale = Vector3.zero; Tint(g, c); fx.Add(new Fx { go = g, type = type, size = size, life = life, col = c, v = v });
+        }
+        void Ring(Vector3 p, float size, float life, Color c) { Soft("ring", p, size, life, c, Vector3.zero, -1.2f); }
+        void Bit(Material m, Vector3 p, float speed)
+        { var g = Visuals.MeshObject("ball", m, dynRoot); g.transform.position = p + (Vector3)Random.insideUnitCircle * .5f; float a = Random.value * 6.28f, s = speed * Random.Range(.4f, 1.1f); fx.Add(new Fx { go = g, type = "bit", size = Random.Range(.16f, .34f), life = Random.Range(.45f, .75f), v = new Vector3(Mathf.Cos(a) * s, Mathf.Sin(a) * s + 3, -Random.Range(3f, 9f)) }); }
+        void Boom(Vector3 p)
+        {
+            Soft("puff", p, 15, .22f, new Color(1, 1, .85f, 1), Vector3.zero, -1.8f); Ring(p, 17, .5f, new Color(1, .95f, .7f, 1)); Ring(p, 11, .38f, new Color(1, .55f, .15f, 1));
+            for (int i = 0; i < 9; i++) { float a = i * .7f + Random.value; var d = new Vector3(Mathf.Cos(a), Mathf.Sin(a)); Soft("puff", p + d * 1.4f, Random.Range(4f, 6.5f), Random.Range(.35f, .55f), i % 2 == 0 ? new Color(1, .45f, .08f, .95f) : new Color(1, .8f, .2f, .95f), d * 7, -1.6f); }
+            for (int i = 0; i < 6; i++) Soft("puff", p + (Vector3)Random.insideUnitCircle * 2, Random.Range(4f, 6f), Random.Range(.8f, 1.2f), new Color(.2f, .17f, .2f, .6f), new Vector3(Random.Range(-1f, 1f), 3), -1.4f);
+            for (int i = 0; i < 12; i++) Bit(i % 2 == 0 ? matStone : matFire, p, 20);
+        }
+        void Confetti() { StartCoroutine(ConfettiRun()); }
+        System.Collections.IEnumerator ConfettiRun()
+        {
+            for (int w = 0; w < 10 && state == St.Won; w++)
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    var g = Visuals.MeshObject("cube", Visuals.SparkMat(theme.pal[Random.Range(0, theme.pal.Length)]), dynRoot); bool left = i % 2 == 0; g.transform.position = new Vector3(left ? -9.5f : 9.5f, -6 + Random.Range(-2f, 2f), -1);
+                    fx.Add(new Fx { go = g, type = "bit", size = Random.Range(.3f, .5f), life = Random.Range(1.3f, 2f), v = new Vector3((left ? 1 : -1) * Random.Range(2f, 13f), Random.Range(17f, 29f), -Random.Range(0f, 4f)) });
+                }
+                if (w % 2 == 0) { var p = new Vector3(Random.Range(-6f, 6f), Random.Range(0f, 9f)); var c = theme.pal[Random.Range(0, theme.pal.Length)]; Ring(p, 8, .5f, c); for (int i = 0; i < 14; i++) { float a = i * .45f; Star(p, new Vector3(Mathf.Cos(a), Mathf.Sin(a)) * 13, 1.2f, i % 2 == 0 ? Color.white : CGold); } }
+                yield return new WaitForSeconds(.28f);
+            }
+        }
         // returns true when the effect is over
         bool QuadFx(Fx e, float dt)
         {
+            if (e.type == "ring" || e.type == "puff" || e.type == "bit")
+            {
+                float q = e.t / e.life; if (q >= 1) return true; var tr = e.go.transform;
+                if (e.type == "bit") { e.v.y -= 32 * dt; tr.position += e.v * dt; tr.Rotate(420 * dt, 300 * dt, 0); tr.localScale = new Vector3(1, 1, .1f) * (e.size * (1 - q * q)); return false; }
+                tr.position += e.v * dt; tr.localScale = Vector3.one * e.size * (e.type == "ring" ? Mathf.Sqrt(q) : .5f + .7f * q); var cl = e.col; cl.a *= 1 - q; Tint(e.go, cl); return false;
+            }
             float life = e.type == "glow" ? .32f : .55f, k = e.t / life; if (k >= 1) return true; var t = e.go.transform;
             if (e.type == "glow") t.localScale = Vector3.one * e.size * Mathf.Sin(Mathf.PI * (.35f + .65f * k));
             else { t.position += e.v * dt; e.v *= Mathf.Exp(-3 * dt); t.Rotate(0, 0, 160 * dt); t.localScale = Vector3.one * e.size * Mathf.Sin(Mathf.PI * Mathf.Sqrt(k)); }
@@ -82,7 +90,7 @@ namespace Bubble3D
         }
         void UpdateFx(float dt)
         {
-            recoil = Mathf.MoveTowards(recoil, 0, dt * 5); barrelPivot.transform.localScale = new Vector3(1 + .06f * recoil, 1 - .13f * recoil, 1 + .06f * recoil);
+            recoil = Mathf.MoveTowards(recoil, 0, dt * 5);
             flashT = Mathf.MoveTowards(flashT, 0, dt * 4.5f); flash.gameObject.SetActive(flashT > 0); if (flashT > 0) { flash.rotation = cam.transform.rotation; flash.localScale = Vector3.one * (2f + 3f * flashT); flashMat.color = new Color(1, .97f, .7f, flashT); }
             bool fly = moving != null; halo.gameObject.SetActive(fly);
             if (fly)

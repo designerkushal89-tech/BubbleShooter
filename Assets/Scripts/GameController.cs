@@ -13,24 +13,23 @@ namespace Bubble3D
         const int COLS = 9, MAXR = 24;
         const float LEFT = -9f, RIGHT = 9f, TOP = 13f, SHOOT_Y = -11.5f, DEAD_Y = -7.6f, MX = -5.6f;
         const int POWER_NEED = 18;
-        const float VH = 800f; // virtual UI height
 
-        enum St { Menu, Map, Play, Paused, Won, Over }
-        class Cell { public int ci; public string kind; public int hp; public GameObject go; public GameObject shell; }
+        enum St { Menu, Play, Paused, Won, Over }
+        class Cell { public int ci; public string kind; public int hp; public GameObject go; public GameObject shell; public Vector2 off, vel; public float sq, sv; public bool live; public string item; public GameObject tag; }
         class Ammo { public int ci; public string kind = "normal"; public GameObject go; public float vx, vy, x, y; public int burned; }
-        class Fx { public GameObject go; public float t; public string type; public Vector3 v; public float size; }
+        class Fx { public GameObject go; public float t; public string type; public Vector3 v; public float size, life = .5f; public Color col; }
 
         // ---------- state ----------
-        St state = St.Menu, mapFrom = St.Menu;
+        St state = St.Menu;
         Progress prog;
         Sfx sfx;
         Camera cam;
-        ThemeData theme; Skin skin;
+        ThemeData theme; 
         Cell[][] grid;
         Ammo cur, next, moving;
         readonly List<Fx> fx = new List<Fx>();
         int level = 1, nColors, moves, movesMax, every = 7, shots, drop, combo, charge, score;
-        float angle = Mathf.PI / 2, shake, clock, camD = 40, camTy = 0.6f;
+        int iceShots, aimShots; float angle = Mathf.PI / 2, shake, clock, camD = 40, camTy = 0.6f;
         int popIdx;
         string toastText = ""; float toastT;
         string hintText = ""; float hintT;
@@ -38,26 +37,49 @@ namespace Bubble3D
 
         // scene objects
         Transform sceneRoot, dynRoot;
-        Material[] mats, coreMats;
-        Material matStone, matStoneCr, matIce, matBomb, matRainbow, matFire, matWhite, matSpark;
-        GameObject ceilGo, deadGo, railL, railR, bgQuad, barrelPivot;
-        Material ceilMat, railMat, deadMat;
+        Material[] mats;
+        Material boltTag, ghostMat; GameObject ghost; Material matStone, matStoneCr, matIce, matBomb, matRainbow, matFire;
+        GameObject ceilGo, deadGo, bgQuad, barrelPivot;
+        Material deadMat;
         readonly List<GameObject> dots = new List<GameObject>();
         Mesh bgMesh;
         // referenced so that code stripping keeps what CreatePrimitive needs on phones
-        [NonSerialized] public BoxCollider keepBox; [NonSerialized] public CapsuleCollider keepCapsule;
+        [NonSerialized] public BoxCollider keepBox;
 
         // ---------- setup ----------
         void Awake()
         {
-            Application.targetFrameRate = 60;
-            prog = Progress.Load();
-            sfx = gameObject.AddComponent<Sfx>(); sfx.muted = PlayerPrefs.GetInt("bubble3d-mute", 0) == 1;
-            Screen.orientation = ScreenOrientation.Portrait;
-            BuildScene();
-            level = Mathf.Min(prog.unlocked, Levels.TOTAL);
-            StartLevel(level); // demo board behind the start card
-            ShowStart();
+            Application.targetFrameRate = 60; Screen.orientation = ScreenOrientation.Portrait;
+            prog = Progress.Load(); CheckDay(); cam = Camera.main;
+            if (cam == null) { var cg = new GameObject("Main Camera"); cg.tag = "MainCamera"; cam = cg.AddComponent<Camera>(); cg.AddComponent<AudioListener>(); }
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(.03f, .05f, .16f); SetQuality(PlayerPrefs.GetInt("bubble3d-quality", SystemInfo.systemMemorySize < 3500 ? 1 : 2));
+            StartCoroutine(Boot());
+        }
+        // the loading picture is on screen while everything is prepared, one step per frame
+        IEnumerator Boot()
+        {
+            yield return null; bootP = .1f; yield return null;
+            sfx = gameObject.AddComponent<Sfx>(); sfx.muted = PlayerPrefs.GetInt("bubble3d-mute", 0) == 1; bootP = .3f; yield return null;
+            BuildScene(); bootP = .6f; yield return null;
+            StartLevel(Mathf.Min(prog.unlocked, Levels.TOTAL)); bootP = .8f; yield return null;
+            foreach (var n in new[] { "s_home", "hud_top", "hud_boost", "s_levels" }) { var r = Resources.LoadAsync<Texture2D>("UI/" + n); yield return r; pics[n] = r.asset as Texture2D; bootP += .05f; }
+            bootP = 1; yield return null; ready = true; fade = 1; sfx.Music(); Home(); Drop("s_loading");
+        }
+        int quality;
+        public static readonly string[] QNames = { "Low", "Medium", "High" };
+        void SetQuality(int q)
+        {
+            quality = Mathf.Clamp(q, 0, 2); PlayerPrefs.SetInt("bubble3d-quality", quality);
+#if !UNITY_EDITOR
+            var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if (rp != null) rp.renderScale = quality == 0 ? .65f : quality == 1 ? .85f : 1f;
+#endif
+        }
+        void Buzz()
+        {
+#if UNITY_ANDROID || UNITY_IOS
+            if (PlayerPrefs.GetInt("bubble3d-buzz", 1) == 1) Handheld.Vibrate();
+#endif
         }
 
         void BuildScene()
@@ -65,47 +87,29 @@ namespace Bubble3D
             sceneRoot = new GameObject("Scene").transform;
             dynRoot = new GameObject("Dynamic").transform;
 
-            cam = Camera.main;
-            if (cam == null) { var cg = new GameObject("Main Camera"); cg.tag = "MainCamera"; cam = cg.AddComponent<Camera>(); cg.AddComponent<AudioListener>(); }
-            cam.clearFlags = CameraClearFlags.SolidColor; cam.fieldOfView = 50; cam.nearClipPlane = 0.1f; cam.farClipPlane = 200;
+            cam.fieldOfView = 50; cam.nearClipPlane = 0.1f; cam.farClipPlane = 500;
             cam.orthographic = false;
             // no tonemapping/vignette: keeps the candy colours true and saves battery on phones
             UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam).renderPostProcessing = false;
 
-            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) l.gameObject.SetActive(false);
-            var sun = new GameObject("Sun").AddComponent<Light>();
-            sun.type = LightType.Directional; sun.intensity = 1.05f; sun.color = Color.white;
-            sun.transform.rotation = Quaternion.Euler(35, 25, 0); sun.transform.SetParent(sceneRoot);
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.62f, 0.66f, 0.66f);
-
-            matWhite = Visuals.Unlit(Color.white);
-            matSpark = Visuals.Unlit(Color.white);
-            matStone = Visuals.Lit(new Color(0.64f, 0.67f, 0.71f), 0.1f, 0f, Color.black);
-            matStoneCr = Visuals.Lit(new Color(0.45f, 0.47f, 0.5f), 0.05f, 0f, Color.black);
-            matIce = Visuals.Ice();
-            matBomb = Visuals.Gloss(Color.white, 0.8f, Art.BombSkin());
-            matFire = Visuals.Gloss(new Color(1f, 0.42f, 0.06f), 1f); matFire.SetColor("_EmissionColor", new Color(0.35f, 0.12f, 0f));
-            matRainbow = Visuals.Gloss(Color.white, 1f, Art.RainbowSkin());
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) l.gameObject.SetActive(false); // nothing here needs lights
+            matStone = GlowMat(Pic("stone"), Color.white, 2975); matStoneCr = GlowMat(Pic("stone_cr"), Color.white, 2975); matIce = Visuals.Ice();
+            matBomb = GlowMat(Pic("ball_bomb"), Color.white, 2975); matRainbow = GlowMat(Pic("ball_rainbow"), Color.white, 2975); matFire = Visuals.Ball(new Color(.1f, .2f, 1f));
 
             BuildArt();
 
-            // rails, ceiling, danger line
-            railMat = Visuals.Lit(Color.white, 0.5f, 0.3f, Color.black);
-            railL = Prim(PrimitiveType.Cylinder, railMat, new Vector3(LEFT - 0.1f, -1f, 0), new Vector3(0.4f, 14.5f, 0.4f), sceneRoot);
-            railR = Prim(PrimitiveType.Cylinder, railMat, new Vector3(RIGHT + 0.1f, -1f, 0), new Vector3(0.4f, 14.5f, 0.4f), sceneRoot);
-            railL.SetActive(false); railR.SetActive(false); // the screen edge is the wall now
-            ceilMat = Visuals.Lit(Color.white, 0.4f, 0f, Color.black);
-            ceilGo = Prim(PrimitiveType.Cube, ceilMat, new Vector3(0, TOP, 0.4f), new Vector3(19.6f, 1.2f, 1.8f), sceneRoot);
+            // ceiling and danger line; the screen edge is the wall
+            ceilGo = Glow("Ceiling", GlowMat(Pic("ceil"), Color.white, 2950), sceneRoot); ceilGo.transform.localScale = new Vector3(18.6f, .93f, 1);
             deadMat = Visuals.Unlit(new Color(1f, 0.43f, 0.35f));
             deadGo = Prim(PrimitiveType.Cube, deadMat, new Vector3(0, DEAD_Y, 0), new Vector3(18f, 0.12f, 0.12f), sceneRoot);
 
             BuildCannon();
 
             // aim dots
+            var dotMat2 = GlowMat(Pic("white"), Color.white, 2955);
             for (int i = 0; i < 46; i++)
             {
-                var d = Visuals.MeshObject("spark", matWhite, sceneRoot); d.transform.localScale = Vector3.one * 0.13f; d.SetActive(false); dots.Add(d);
+                var d = Visuals.MeshObject("ball", dotMat2, sceneRoot); d.transform.localScale = Vector3.one * .17f; d.SetActive(false); dots.Add(d);
             }
         }
 
@@ -120,58 +124,32 @@ namespace Bubble3D
 
         void ApplyTheme(ThemeData t)
         {
-            theme = t; skin = Visuals.Skins[t.skin];
+            if (theme == t) { ThemeArt(t); return; } theme = t;
             cam.backgroundColor = t.bg;
             ThemeArt(t);
-            railMat.color = t.rail;
-            ceilMat.color = t.ceil;
             if (mats != null) foreach (var m in mats) Destroy(m);
-            if (coreMats != null) foreach (var m in coreMats) Destroy(m);
-            mats = new Material[t.pal.Length]; coreMats = new Material[t.pal.Length];
-            for (int i = 0; i < t.pal.Length; i++)
-            {
-                mats[i] = Visuals.Gloss(t.pal[i], skin.flat || skin.geo == "donut" ? 0f : 1f); mats[i].SetColor("_EmissionColor", t.pal[i] * (skin.em > 0.4f ? 0.22f : 0f));
-                coreMats[i] = Visuals.Unlit(t.pal[i]);
-            }
+            mats = new Material[t.pal.Length]; for (int i = 0; i < mats.Length; i++) mats[i] = Visuals.Ball(t.pal[i]);
         }
 
         // ---------- bubbles ----------
         GameObject MakeBubble(int ci, string kind)
         {
-            GameObject go;
-            if (kind != null && kind != "normal")
-            {
-                var m = kind == "bomb" ? matBomb : kind == "fire" ? matFire : matRainbow;
-                go = Visuals.MeshObject("sphere", m, dynRoot);
-                return go;
-            }
-            go = Visuals.MeshObject(skin.geo, mats[ci], dynRoot);
-            if (skin.geo == "donut" || skin.geo == "cube" || skin.geo == "gem")
-                go.transform.rotation = Quaternion.Euler(UnityEngine.Random.value * 35f, UnityEngine.Random.value * 360f, UnityEngine.Random.value * 35f);
-            if (skin.extra == "ring")
-            {
-                var r = Visuals.MeshObject("ring", mats[ci], go.transform); r.transform.localScale = Vector3.one * 1f;
-                r.transform.localRotation = Quaternion.Euler(70, 17, 0);
-            }
-            if (skin.extra == "core") Visuals.MeshObject("core", coreMats[ci], go.transform);
+            if (kind == null || kind == "normal") return Visuals.MeshObject("ball", mats[ci], dynRoot);
+            var go = Visuals.MeshObject("ball", kind == "bomb" ? matBomb : kind == "fire" ? matFire : matRainbow, dynRoot);
+            if (kind == "fire") { if (boltTag == null) boltTag = GlowMat(Pic("i_bolt"), Color.white, 2990); Glow("Bolt", boltTag, go.transform).transform.localScale = Vector3.one * 1.4f; }
             return go;
         }
 
         Cell MakeCell(int ci, string kind)
         {
-            if (kind == "stone")
-            {
-                var go = Visuals.MeshObject("lo", matStone, dynRoot); go.transform.localScale = Vector3.one * 0.98f;
-                go.transform.rotation = UnityEngine.Random.rotation;
-                return new Cell { ci = -1, kind = "stone", hp = 2, go = go };
-            }
+            if (kind == "stone") return new Cell { ci = -1, kind = "stone", hp = 2, go = Visuals.MeshObject("ball", matStone, dynRoot) };
             var b = MakeBubble(ci, null);
             var cell = new Cell { ci = ci, kind = null, go = b };
             if (kind == "ice")
             {
-                var sh = Visuals.MeshObject("dodeca", matIce, b.transform);
-                sh.transform.localScale = Vector3.one * (1.13f / b.transform.localScale.x);
-                sh.transform.rotation = UnityEngine.Random.rotation;
+                var sh = Visuals.MeshObject("ball", matIce, b.transform);
+                sh.transform.localScale = Vector3.one * (1.07f / b.transform.localScale.x);
+                sh.transform.localRotation = Quaternion.Euler(0, 0, UnityEngine.Random.Range(-14f, 14f));
                 cell.kind = "ice"; cell.shell = sh;
             }
             return cell;
@@ -204,7 +182,7 @@ namespace Bubble3D
         void PlaceMeshes()
         {
             EachCell((r, c, b) => { var p = CellPos(r, c); b.go.transform.position = new Vector3(p.x, p.y, 0); });
-            ceilGo.transform.position = new Vector3(0, TopY() + R + 0.6f, 0.4f);
+            ceilGo.transform.position = new Vector3(0, TopY() + R + 0.5f, 0);
         }
         List<int> BoardColors() { var s = new HashSet<int>(); EachCell((r, c, b) => { if (b.kind != "stone") s.Add(b.ci); }); return new List<int>(s); }
         int CountCells() { int n = 0; EachCell((r, c, b) => n++); return n; }
@@ -212,8 +190,8 @@ namespace Bubble3D
 
         void PositionAmmo()
         {
-            if (cur != null) { cur.go.transform.position = new Vector3(0, SHOOT_Y, -1.6f); cur.go.transform.localScale = Vector3.one * ScaleOfGo(cur.go, 0.88f); }
-            if (next != null) { next.go.transform.position = new Vector3(MX, SHOOT_Y - 0.4f, -0.3f); next.go.transform.localScale = Vector3.one * ScaleOfGo(next.go, 0.9f); }
+            if (cur != null) { cur.go.transform.position = new Vector3(0, SHOOT_Y, 0); cur.go.transform.localScale = Vector3.one * ScaleOfGo(cur.go, 1f); }
+            if (next != null) { next.go.transform.position = new Vector3(0, SHOOT_Y - 2.6f, 0); next.go.transform.localScale = Vector3.one * ScaleOfGo(next.go, 0.84f); }
         }
         float ScaleOfGo(GameObject g, float k)
         {
@@ -226,6 +204,7 @@ namespace Bubble3D
             if (cur != null) Kill(cur.go); if (next != null) Kill(next.go); if (moving != null) Kill(moving.go);
             cur = next = moving = null;
             foreach (var f in fx) Kill(f.go); fx.Clear();
+            foreach (Transform t in dynRoot) Destroy(t.gameObject); // chest, item badges
         }
 
         // ---------- level flow ----------
@@ -233,7 +212,7 @@ namespace Bubble3D
         {
             ClearAll();
             level = lv; drop = 0; shots = 0; combo = 0; charge = 0; score = 0;
-            cardTitle = null; aiming = false; hintT = 0;
+            cardUp = false; aiming = false; hintT = 0; iceShots = aimShots = 0;
             curLevel = Levels.Get(lv);
             ApplyTheme(Themes.For(lv));
             nColors = curLevel.colors; moves = movesMax = curLevel.moves; every = curLevel.every;
@@ -264,55 +243,40 @@ namespace Bubble3D
                     grid[r][c] = MakeCell(ci, kind);
                 }
             }
-            PlaceMeshes();
+            PlaceMeshes(); PlaceItems(lv);
             cur = NewLoaded(RandColor()); next = NewLoaded(RandColor()); PositionAmmo();
-            FitCamera();
+            total = CountCells(); FitCamera();
         }
 
         void PlayLevel(int lv)
         {
-            StartLevel(lv); state = St.Play; UpdateGuide();
-            Toast(theme.name + " · Level " + lv + ": " + curLevel.name);
+            StartLevel(lv); state = St.Play; fade = 1; counted = false; UpdateGuide();
+            Toast("Level " + lv + ": " + curLevel.name);
             if (!string.IsNullOrEmpty(curLevel.hint)) Hint(curLevel.hint);
-            else if (lv == Themes.FirstLevel(Themes.IndexFor(lv)) && lv > 1) Hint("Naya theme: " + theme.name + "! " + theme.intro + ".");
+            else if (lv == 3) Hint("Pop bubbles with gems: 15 gems buy a key for the Mystic Chest.");
+            else if (lv == 22) Hint("Pop a lightning bubble to clear its whole row!");
+            else if (lv > 1 && lv <= 200 && lv % 20 == 1) Hint("Welcome to a new world: " + theme.name + "!");
         }
 
         int StarsFor() { float f = (float)moves / movesMax; return f >= 0.4f ? 3 : f >= 0.2f ? 2 : 1; }
 
-        // card data
-        string cardTitle, cardText; int cardStars = -1; List<KeyValuePair<string, Action>> cardButtons = new List<KeyValuePair<string, Action>>();
-        void ShowCard(string title, string text, int stars, params KeyValuePair<string, Action>[] btns)
-        { cardTitle = title; cardText = text; cardStars = stars; cardButtons = new List<KeyValuePair<string, Action>>(btns); }
-        static KeyValuePair<string, Action> B(string s, Action a) { return new KeyValuePair<string, Action>(s, a); }
-
-        void ShowStart()
-        {
-            state = St.Menu;
-            ShowCard("Swagat hai!", "3 ya zyada same rang ke bubble milao aur phodo. Kam shots mein jeeto, zyada star pao. Ungli se nishana lagao, chhodte hi shot.", -1, B("Khelo", ShowMap));
-        }
-        void ShowMap() { mapFrom = state == St.Paused ? St.Paused : St.Menu; state = St.Map; ScrollToCurrent(); UpdateGuide(); }
+        int cardStars = -1; string whyText = ""; bool counted;
 
         void LevelWon()
         {
             int bonus = moves * 50; score += 500 + bonus;
             int st = StarsFor();
-            prog.stars[level] = Mathf.Max(prog.stars[level], st);
+            bool first = prog.stars[level] == 0; int coins = WinRewards(st, first);
+            wonBest = !first && score > prog.best[level]; prog.stars[level] = Mathf.Max(prog.stars[level], st);
             prog.best[level] = Mathf.Max(prog.best[level], score);
             prog.unlocked = Mathf.Max(prog.unlocked, Mathf.Min(Levels.TOTAL, level + 1)); prog.Save();
-            sfx.Play("win"); Toast("Level saaf!"); state = St.Won; UpdateGuide();
-            bool last = level >= Levels.TOTAL; int lv = level; int total = prog.TotalBest();
-            string text = "Score " + score + " (bache " + moves + " shots ka bonus +" + bonus + ") · Is level ka best " + prog.best[lv] + " · Kul score " + total;
-            StartCoroutine(Delay(0.9f, () =>
-            {
-                if (last) ShowCard("Saare level poore!", text, st, B("Map", ShowMap), B("Phir se", () => PlayLevel(lv)));
-                else ShowCard("Level " + lv + " jeet liya!", text, st, B("Agla level", () => PlayLevel(lv + 1)), B("Phir se", () => PlayLevel(lv)), B("Map", ShowMap));
-            }));
+            sfx.Play("win"); Toast("Level clear!"); state = St.Won; Confetti(); UpdateGuide(); Buzz();
+            wonCoins = coins; cardStars = st; StartCoroutine(ChestRun()); StartCoroutine(Delay(2.7f, () => { if (state == St.Won) { cardUp = true; fade = 1; toastT = 0; } }));
         }
         void GameOver(string why)
         {
-            state = St.Over; sfx.Play("lose"); UpdateGuide();
-            int lv = level;
-            StartCoroutine(Delay(0.6f, () => ShowCard("Haar gaye", why + " Score: " + score, -1, B("Phir se", () => PlayLevel(lv)), B("Map", ShowMap))));
+            state = St.Over; LoseLife(); prog.Save(); sfx.Play("lose"); UpdateGuide(); whyText = why;
+            StartCoroutine(Delay(1.4f, () => { if (state == St.Over) { cardUp = true; fade = 1; toastT = 0; } }));
         }
         IEnumerator Delay(float t, Action a) { yield return new WaitForSeconds(t); a(); }
 
@@ -344,7 +308,7 @@ namespace Bubble3D
                 if (cur != null && cur.kind == "fire" ? y >= TopY() : HitsGrid(x, y)) break;
                 if (d >= 0.9f) { pts.Add(new Vector2(x, y)); d = 0; }
             }
-            return pts;
+            hitX = x; hitY = y; return pts;
         }
         void UpdateGuide()
         {
@@ -355,7 +319,17 @@ namespace Bubble3D
                 if (i < pts.Count) { dots[i].SetActive(true); dots[i].transform.position = new Vector3(pts[i].x, pts[i].y, 0); }
                 else dots[i].SetActive(false);
             }
+            Ghost(pts);
         }
+        // Aim Helper: a ring where the bubble will land, green when it makes a match
+        void Ghost(List<Vector2> pts)
+        {
+            if (ghost == null) { ghostMat = GlowMat(Pic("ring_a"), Color.white, 2995); ghost = Glow("Ghost", ghostMat, sceneRoot); ghost.transform.localScale = Vector3.one * 2.75f; }
+            ghost.SetActive(false); if (aimShots <= 0 || pts.Count == 0 || cur == null || cur.kind != "normal") return; var at = FindCell(hitX, hitY); if (at == null) return;
+            grid[at[0]][at[1]] = new Cell { ci = cur.ci }; bool match = GroupOf(at[0], at[1]).Count >= 3; grid[at[0]][at[1]] = null; var p = CellPos(at[0], at[1]);
+            ghost.transform.position = new Vector3(p.x, p.y, -.05f); ghostMat.color = match ? new Color(.45f, 1, .35f) : new Color(1, 1, 1, .8f); ghost.SetActive(true);
+        }
+        float hitX, hitY;
         void AimAt(Vector2 screen) // screen in pixels, origin bottom-left
         {
             var ray = cam.ScreenPointToRay(screen);
@@ -370,7 +344,7 @@ namespace Bubble3D
             if (state != St.Play || moving != null || cur == null) return;
             moving = new Ammo { ci = cur.ci, kind = cur.kind, go = cur.go, vx = Mathf.Cos(angle) * 42f, vy = Mathf.Sin(angle) * 42f, x = 0, y = SHOOT_Y };
             moving.go.transform.localScale = Vector3.one * ScaleOfGo(moving.go, 1.12f); ShotFx();
-            moves--;
+            moves--; if (!counted) { counted = true; prog.plays++; } if (aimShots > 0) aimShots--;
             sfx.Play(cur.kind == "fire" ? "fire" : "shoot");
             cur = next; next = NewLoaded(RandColor()); PositionAmmo(); UpdateGuide();
         }
@@ -403,9 +377,10 @@ namespace Bubble3D
             }
             return group;
         }
-        void PopCell(int r, int c)
+        bool PopCell(int r, int c)
         {
-            var b = grid[r][c]; PopFx(b); sfx.Pop(popIdx++); grid[r][c] = null;
+            var b = grid[r][c]; if (b == null) return false; // already gone, for example by a bolt
+            grid[r][c] = null; PopFx(b); sfx.Pop(popIdx++); Track("pop"); TakeItem(b, r); return true;
         }
         void Snap(float x, float y, Ammo b)
         {
@@ -429,11 +404,12 @@ namespace Bubble3D
             }
             var p = CellPos(r, c); nc.go.transform.position = new Vector3(p.x, p.y, 0);
             nc.go.transform.localScale = Vector3.one * Visuals.ScaleOf(nc.go.name);
+            Impact(p.x, p.y, 5.2f, 7f); nc.live = true; nc.sv = 7f;
             var group = GroupOf(r, c);
             if (group.Count >= 3)
             {
-                foreach (var g in group) PopCell(g[0], g[1]);
-                FinishShot(group.Count + DamageAround(group));
+                int popped = 0; foreach (var g in group) if (PopCell(g[0], g[1])) popped++;
+                FinishShot(popped + DamageAround(group));
             }
             else { sfx.Play("stick"); FinishShot(0); }
         }
@@ -445,7 +421,7 @@ namespace Bubble3D
                 {
                     int a = n[0], b = n[1]; var g = grid[a][b]; int k = a * 100 + b;
                     if (g == null || g.kind == null || hit.Contains(k)) continue; hit.Add(k);
-                    if (g.kind == "ice") { Kill(g.shell); g.kind = null; Burst(g.go.transform.position, 10, 8f, new Color(0.85f, 0.97f, 1f)); sfx.Play("ice"); }
+                    if (g.kind == "ice") { Kill(g.shell); g.kind = null; Track("ice"); Burst(g.go.transform.position, 10, 8f, new Color(0.85f, 0.97f, 1f)); sfx.Play("ice"); }
                     else if (--g.hp <= 0) { Burst(g.go.transform.position, 12, 9f, new Color(0.64f, 0.67f, 0.71f)); PopCell(a, b); broke++; sfx.Play("stone"); shake = Mathf.Max(shake, 0.2f); }
                     else { g.go.GetComponent<Renderer>().sharedMaterial = matStoneCr; Burst(g.go.transform.position, 5, 6f, new Color(0.64f, 0.67f, 0.71f)); sfx.Play("stone"); }
                 }
@@ -453,9 +429,9 @@ namespace Bubble3D
         }
         void Explode(float x, float y)
         {
-            sfx.Play("bomb"); Burst(new Vector3(x, y, 0), 26, 16f, new Color(1f, 0.3f, 0.24f)); shake = 0.5f; int n = 0;
-            foreach (var cc in AllCells()) { var p = CellPos(cc[0], cc[1]); if ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) < 4.4f * 4.4f) { PopCell(cc[0], cc[1]); n++; } }
-            FinishShot(n);
+            sfx.Play("bomb"); Boom(new Vector3(x, y, 0)); Burst(new Vector3(x, y, 0), 26, 16f, new Color(1f, 0.3f, 0.24f)); shake = 0.5f; Buzz(); int n = 0;
+            foreach (var cc in AllCells()) { var p = CellPos(cc[0], cc[1]); if ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) < 4.4f * 4.4f) { if (PopCell(cc[0], cc[1])) n++; } }
+            Impact(x, y, 11f, 20f); FinishShot(n);
         }
         int DropFloating()
         {
@@ -468,33 +444,35 @@ namespace Bubble3D
             }
             int fell = 0;
             foreach (var cc in AllCells())
-                if (!conn.Contains(cc[0] * 100 + cc[1])) { FallFx(grid[cc[0]][cc[1]]); grid[cc[0]][cc[1]] = null; fell++; }
+                if (!conn.Contains(cc[0] * 100 + cc[1])) { var b = grid[cc[0]][cc[1]]; if (b.item == "gem") TakeItem(b, cc[0]); else Kill(b.tag); FallFx(b); grid[cc[0]][cc[1]] = null; fell++; }
             return fell;
         }
         void FinishShot(int cleared)
         {
-            shots++; bool wasReady = charge >= POWER_NEED;
+            bool ice = iceShots > 0; if (ice) iceShots--; else shots++; bool wasReady = charge >= POWER_NEED; cleared += boltPops; boltPops = 0;
             if (cleared > 0)
             {
-                combo++;
+                combo++; prog.bestCombo = Mathf.Max(prog.bestCombo, combo);
                 int fell = DropFloating();
                 int gained = (cleared * 10 + fell * 20 * (fell > 3 ? 2 : 1)) * combo;
                 score += gained; charge += cleared + fell;
-                if (fell > 0) sfx.Play("fall");
+                if (fell > 0) sfx.Play("fall"); Track("fall", fell); if (combo == 3) Track("combo");
+                if (combo == 5) { int k = UnityEngine.Random.Range(0, B_N); prog.inv[k]++; StartCoroutine(Delay(.9f, () => Toast("Combo x5! Free " + BN[k]))); }
                 if (combo > 1) { cheerT = 0.6f; sfx.Combo(combo); Toast("Combo x" + combo + "! +" + gained); }
-                else Toast(fell > 3 ? "Zabardast! +" + gained : "+" + gained);
+                else Toast(fell > 3 ? "Awesome! +" + gained : "+" + gained);
             }
             else combo = 0;
-            if (!wasReady && charge >= POWER_NEED) StartCoroutine(Delay(0.5f, () => { sfx.Play("power"); Toast("Power full! Booster chuno"); }));
+            if (!wasReady && charge >= POWER_NEED) StartCoroutine(Delay(0.5f, () => { sfx.Play("power"); Toast("Power full! Pick a booster"); }));
+            if (BoardColors().Count == 0) foreach (var cc in AllCells()) { FallFx(grid[cc[0]][cc[1]]); grid[cc[0]][cc[1]] = null; sfx.Play("stone"); } // only stones left: they crumble
             if (CountCells() == 0) { LevelWon(); return; }
-            if (shots % every == 0) { drop++; PlaceMeshes(); sfx.Play("drop"); shake = 0.3f; }
+            if (!ice && shots % every == 0) { drop++; EachCell((a, q, z) => { z.off.y += ROWH; z.live = true; }); PlaceMeshes(); sfx.Play("drop"); shake = 0.3f; }
             var cs = BoardColors();
             foreach (var a in new[] { cur, next })
                 if (a != null && a.kind == "normal" && cs.Count > 0 && !cs.Contains(a.ci)) { a.ci = cs[UnityEngine.Random.Range(0, cs.Count)]; Kill(a.go); a.go = MakeBubble(a.ci, null); }
             PositionAmmo();
             bool lost = false; EachCell((a, b, c) => { if (CellPos(a, b).y - R < DEAD_Y) lost = true; });
-            if (lost) GameOver("Bubble laal line tak pahunch gaye.");
-            else if (moves <= 0) GameOver("Shots khatam ho gaye, par bubble abhi bache hain.");
+            if (lost) GameOver("The bubbles reached the red line.");
+            else if (moves <= 0) GameOver("You ran out of shots.");
             UpdateGuide();
         }
 
@@ -512,7 +490,9 @@ namespace Bubble3D
         {
             fx.Add(new Fx { go = b.go, type = "pop" }); PopGlow(b.go.transform.position);
             Color c = b.kind == "stone" ? new Color(0.64f, 0.67f, 0.71f) : theme.pal[Mathf.Clamp(b.ci, 0, theme.pal.Length - 1)];
-            for (int i = 0; i < 5; i++)
+            var bit = b.kind == "stone" ? matStone : mats[Mathf.Clamp(b.ci, 0, mats.Length - 1)]; Ring(b.go.transform.position, 3.4f, .3f, Color.Lerp(c, Color.white, .6f));
+            for (int i = 0; i < 7; i++) Bit(bit, b.go.transform.position, 9f);
+            for (int i = 0; i < 2; i++)
             {
                 var m = Visuals.MeshObject("spark", Visuals.SparkMat(c), dynRoot); m.transform.position = b.go.transform.position; m.transform.localScale = Vector3.one * 0.26f;
                 float a = UnityEngine.Random.value * Mathf.PI * 2, s = 6 + UnityEngine.Random.value * 6;
@@ -527,10 +507,13 @@ namespace Bubble3D
         // ---------- booster ----------
         void UseBooster(string k)
         {
-            if (state != St.Play || moving != null || cur == null || cur.kind != "normal" || charge < POWER_NEED) return;
-            charge -= POWER_NEED;
+            if (state != St.Play || moving != null || cur == null || cur.kind != "normal") return;
+            int slot = Array.IndexOf(BK, k); if (charge >= POWER_NEED) charge -= POWER_NEED; else if (prog.inv[slot] > 0) { prog.inv[slot]--; prog.Save(); } else return;
+            Track("boost");
+            if (k == "freeze") { iceShots += 5; sfx.Play("ice"); Toast("Frozen for 5 shots!"); for (int i = 0; i < 9; i++) Soft("puff", new Vector3(LEFT + 2 * i + 1, TopY(), 0), 5, .7f, new Color(.7f, .95f, 1, .8f), Vector3.down * 3, -1.6f); return; }
+            if (k == "aim") { aimShots += 10; sfx.Play("power"); Toast("Aim Helper: 10 shots"); UpdateGuide(); return; }
             var old = cur; Kill(next.go); next = old; cur = NewLoaded(old.ci, k); PositionAmmo();
-            sfx.Play("power"); Toast((k == "bomb" ? "Bomb" : k == "fire" ? "Fire" : "Rainbow") + " tayyar!"); UpdateGuide();
+            sfx.Play("power"); Toast(BN[slot] + " ready!"); UpdateGuide();
         }
         void Swap() { if (state == St.Play && cur != null && next != null && moving == null) { var t = cur; cur = next; next = t; PositionAmmo(); UpdateGuide(); } }
 
@@ -546,15 +529,15 @@ namespace Bubble3D
         void FitCamera()
         {
             lastW = Screen.width; lastH = Screen.height; lastSafe = Screen.safeArea; Layout();
-            float wantT = safe.yMax - (TOPBAR + 20) * S, wantB = safe.yMin + (TRAY + 4) * S, d = 45, ty = 0.6f;
+            float wantT = safe.yMax - (TOPBAR + 4) * S, wantB = safe.yMin + (TRAY + 6) * S, d = 45, ty = 0.6f;
             cam.aspect = Screen.width / (float)Mathf.Max(1, Screen.height);
             for (int i = 0; i < 24; i++)
             {
                 SetCam(d, ty);
-                float yt = Px(0, 14.2f).y, yb = Px(0, -15.2f).y, xw = Px(9.5f, -4).x - Px(-9.5f, -4).x;
-                d *= Mathf.Clamp(Mathf.Max((yt - yb) / Mathf.Max(40, wantT - wantB), xw / (safe.width - 4)), 0.6f, 1.6f);
-                SetCam(d, ty); yt = Px(0, 14.2f).y; yb = Px(0, -15.2f).y;
-                ty += ((yt - wantT) + (yb - wantB)) / 2 / Mathf.Max(1, (yt - yb) / 29.4f);
+                float yt = Px(0, 13.1f).y, yb = Px(0, -15.8f).y, xw = Px(9.35f, -4).x - Px(-9.35f, -4).x;
+                d *= Mathf.Clamp(Mathf.Max((yt - yb) / Mathf.Max(40, wantT - wantB), xw / (safe.width - 2)), 0.6f, 1.6f);
+                SetCam(d, ty); yt = Px(0, 13.1f).y; yb = Px(0, -15.8f).y;
+                ty += ((yt - wantT) + (yb - wantB)) / 2 / Mathf.Max(1, (yt - yb) / 28.9f);
             }
             SetCam(d, ty); FitBackground();
         }
@@ -563,7 +546,7 @@ namespace Bubble3D
         // ---------- update ----------
         void Update()
         {
-            float dt = Mathf.Min(0.05f, Time.deltaTime); clock += dt;
+            if (!ready) return; float dt = Mathf.Min(0.05f, Time.deltaTime); clock += dt; prog.playSec += Time.unscaledDeltaTime; fade = Mathf.MoveTowards(fade, 0, Time.unscaledDeltaTime * 5); UpdateSpin(dt); PollName();
             if (Screen.width != lastW || Screen.height != lastH || Screen.safeArea != lastSafe) FitCamera();
             HandleInput(dt);
             if (toastT > 0) toastT -= dt; if (hintT > 0) hintT -= dt;
@@ -583,7 +566,7 @@ namespace Bubble3D
                         foreach (var cc in AllCells())
                         {
                             var p = CellPos(cc[0], cc[1]);
-                            if ((p.x - moving.x) * (p.x - moving.x) + (p.y - moving.y) * (p.y - moving.y) < (1.8f * R) * (1.8f * R)) { PopCell(cc[0], cc[1]); moving.burned++; }
+                            if ((p.x - moving.x) * (p.x - moving.x) + (p.y - moving.y) * (p.y - moving.y) < (1.8f * R) * (1.8f * R)) { if (PopCell(cc[0], cc[1])) moving.burned++; }
                         }
                         if (moving.y >= TopY()) { var m = moving; moving = null; Burst(m.go.transform.position, 14, 10f, new Color(1f, 0.7f, 0.28f)); Kill(m.go); FinishShot(m.burned); UpdateGuide(); }
                     }
@@ -597,7 +580,7 @@ namespace Bubble3D
                 var e = fx[i]; e.t += dt;
                 if (e.go == null) { fx.RemoveAt(i); continue; }
                 var tr = e.go.transform;
-                if (e.type == "star" || e.type == "glow") { if (QuadFx(e, dt)) { Destroy(e.go); fx.RemoveAt(i); } }
+                if (e.type == "star" || e.type == "glow" || e.type == "ring" || e.type == "puff" || e.type == "bit") { if (QuadFx(e, dt)) { Destroy(e.go); fx.RemoveAt(i); } }
                 else if (e.type == "pop")
                 {
                     float s = e.t < 0.08f ? 1 + e.t * 4 : Mathf.Max(0, 1.3f - (e.t - 0.08f) * 7);
@@ -612,14 +595,12 @@ namespace Bubble3D
                 }
             }
 
-            if (cur != null && (skin.spin > 0 || cur.kind != "normal")) cur.go.transform.Rotate(0, dt * 86f, 0, Space.World);
-            if (skin.spin > 0 && grid != null)
-                EachCell((r, c, b) => { if (b.kind != "stone") b.go.transform.Rotate(0, dt * skin.spin * 57.3f, 0, Space.World); });
+            if (cur != null && cur.kind == "rainbow") cur.go.transform.Rotate(0, 0, dt * -60f);
             matBomb.SetColor("_EmissionColor", new Color(0.5f, 0.12f, 0.02f) * (0.35f + 0.3f * Mathf.Sin(clock * 8)));
-            shake = Mathf.Max(0, shake - dt);
-            cam.transform.position = new Vector3(Mathf.Cos(angle) * -0.8f + (UnityEngine.Random.value - 0.5f) * shake * 1.2f, camTy - camD * 0.16f, -camD * 0.987f);
+            shake = Mathf.Max(0, shake - dt); int mask = Covered ? 0 : -1; if (cam.cullingMask != mask) cam.cullingMask = mask; if (Covered) return; // pages cover the whole screen
+            cam.transform.position = new Vector3(Mathf.Cos(angle) * -.7f + (UnityEngine.Random.value - 0.5f) * shake * 1.2f, camTy - camD * 0.16f, -camD * 0.987f);
             cam.transform.LookAt(new Vector3(0, camTy, 0));
-            UpdateArt(dt); UpdateFx(dt);
+            UpdateArt(dt); UpdateMascot(dt); UpdateBubbles(dt); UpdateFx(dt);
             deadMat.color = new Color(1f, 0.43f, 0.35f, 1f);
             if (deadMat.HasProperty("_BaseColor")) deadMat.SetColor("_BaseColor", Color.Lerp(new Color(1f, 0.43f, 0.35f), Color.white, 0.2f + 0.2f * Mathf.Sin(clock * 4)));
         }

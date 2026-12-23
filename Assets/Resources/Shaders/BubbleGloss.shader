@@ -1,52 +1,40 @@
-// Cheap glossy "candy ball" look for phones: all lighting comes from the view-space normal, no scene lights.
+// Glossy candy bubble drawn on a flat square: bright rim, dark ring inside it, light from below, window highlight.
+// The edge is soft in the shader itself, so bubbles are smooth without multisampling. Very cheap on phones.
 Shader "Bubble3D/Gloss"
 {
-    Properties
-    {
-        _BaseMap ("Texture", 2D) = "white" {}
-        _BaseColor ("Color", Color) = (1,1,1,1)
-        _EmissionColor ("Glow", Color) = (0,0,0,1)
-        _Gloss ("Ball highlight", Range(0,1)) = 1
-    }
+    Properties { _BaseColor ("Color", Color) = (1,1,1,1) }
     SubShader
     {
-        Tags { "RenderType"="Opaque" "Queue"="Geometry" "RenderPipeline"="UniversalPipeline" }
+        Tags { "RenderType"="Transparent" "Queue"="Transparent-25" "RenderPipeline"="UniversalPipeline" }
         Pass
         {
             Tags { "LightMode"="UniversalForward" }
+            Blend SrcAlpha OneMinusSrcAlpha ZWrite Off Cull Off
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST; half4 _BaseColor; half4 _EmissionColor; half _Gloss;
+                half4 _BaseColor;
             CBUFFER_END
-            struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; };
-            struct V { float4 p : SV_POSITION; float3 n : TEXCOORD0; float2 uv : TEXCOORD1; float3 vp : TEXCOORD2; };
-            V vert (A i)
-            {
-                V o; float3 w = TransformObjectToWorld(i.p.xyz); o.p = TransformWorldToHClip(w); o.vp = TransformWorldToView(w);
-                o.n = TransformWorldToViewDir(TransformObjectToWorldNormal(i.n)); o.uv = i.uv; return o;
-            }
+            struct A { float4 p : POSITION; };
+            struct V { float4 p : SV_POSITION; float2 q : TEXCOORD0; };
+            V vert (A i) { V o; o.p = TransformObjectToHClip(i.p.xyz); o.q = i.p.xy; return o; }
             half4 frag (V i) : SV_Target
             {
-                // basis that faces the eye, so balls look the same anywhere on screen
-                float3 z = normalize(-i.vp), x = normalize(cross(float3(0,1,0), z)), y = cross(z, x), m = normalize(i.n);
-                float3 n = float3(dot(m, x), dot(m, y), dot(m, z));
-                half3 c = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb * _BaseColor.rgb;
-                half d = dot(n, normalize(float3(-0.35, 0.42, 0.84)));
-                half3 col = lerp(c * c * 0.35, c, smoothstep(-0.15, 0.75, d));
-                col += (c * 0.55 + 0.12) * pow(saturate(dot(n, normalize(float3(-0.2, 0.22, 0.95)))), 7) * 0.75;      // bright centre
-                half low = smoothstep(0.62, 0.97, dot(n.xy, normalize(float2(0.45, -0.89))));                          // light from below
-                col += low * lerp(half3(0.25, 0.55, 0.75), c, 0.35) * 0.75 * _Gloss;
-                float2 q = n.xy - float2(-0.42, 0.62); q = float2(q.x * 0.82 + q.y * 0.57, q.y * 0.82 - q.x * 0.57);   // window highlight
-                half hl = 1 - smoothstep(0.75, 1.15, length(q / float2(0.24, 0.1)));
-                float2 q2 = n.xy - float2(-0.70, 0.36); hl = max(hl, 1 - smoothstep(0.7, 1.2, length(q2 / 0.05)));
-                col = lerp(col, 1, hl * 0.93 * _Gloss);
-                col += pow(saturate(dot(n, normalize(float3(-0.5, 0.3, 0.8)))), 26) * 0.6 * (1 - _Gloss);               // metal / facets
-                col *= lerp(0.55, 1, smoothstep(0.02, 0.3, n.z));                                                      // soft dark outline
-                return half4(col + _EmissionColor.rgb, 1);
+                float2 q = i.q; float r = length(q), px = max(fwidth(r), 0.001);
+                half3 c = _BaseColor.rgb, deep = c * c * 0.55 + c * 0.2;
+                half low = smoothstep(-0.75, 0.95, dot(q, float2(0.22, -0.95)));
+                half3 col = lerp(deep, c, 0.35 + 0.65 * low);                                   // darker above, lighter below
+                float2 g = (q - float2(0.12, -0.38)) / float2(0.7, 0.5);
+                col += (c * 0.45 + 0.05) * saturate(1 - dot(g, g));                             // light that passes through
+                col = lerp(col, deep * 0.8, smoothstep(0.62, 0.86, r) * (0.75 - 0.45 * low));   // dark ring
+                half3 rim = c * 0.8 + 0.2 + 0.12 * low;
+                col = lerp(col, rim, smoothstep(0.85, 0.91, r));                                // bright rim
+                col *= 1 - 0.45 * smoothstep(0.955, 1.0, r);
+                float2 h = q - float2(-0.36, 0.54); h = float2(h.x * 0.85 + h.y * 0.53, h.y * 0.85 - h.x * 0.53) / float2(0.3, 0.155);
+                col = lerp(col, 1, (1 - smoothstep(0.7, 1.05, length(h))) * (0.72 + 0.25 * h.y));  // window
+                return half4(col, saturate((1 - r) / px + 0.5) * _BaseColor.a);
             }
             ENDHLSL
         }
