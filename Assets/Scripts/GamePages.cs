@@ -123,7 +123,7 @@ namespace Bubble3D
         void Price(float x, float y, float size, string icon, int v) { string s = N(v); float w = s.Length * size * .56f; Icon(x - w / 2 - size * .3f, y, size * 1.25f, icon); TL(x - w / 2 + size * .45f, y, w + size, size, s, White, LineG); }
         void PStore()
         {
-            Sheet(tab == 0 ? "s_store" : "s_store2"); TopBar(); if (page != "store") return; string[] tn = { "Bundles", "Coins", "Gems", "Power-ups" }, ti = { "i_star", "i_coins", "i_gem", "i_bolt" }; float[] tx = { 20, 262, 477, 695 }, tw = { 234, 206, 208, 226 };
+            Sheet(tab == 0 ? "s_store" : "s_store2"); TopBar(); if (page != "store") return; Icon(72, 1590, 112, "back"); if (Hot(new Rect(16, 1534, 112, 112))) { Back(); return; } string[] tn = { "Bundles", "Coins", "Gems", "Power-ups" }, ti = { "i_star", "i_coins", "i_gem", "i_bolt" }; float[] tx = { 20, 262, 477, 695 }, tw = { 234, 206, 208, 226 };
             for (int i = 0; i < 4; i++) { var r = new Rect(tx[i], 366, tw[i], 92); Pill(r, i == tab ? "t_on" : "t_off"); Icon(r.x + 48, r.center.y, 50, ti[i]); Txt(new Rect(r.x + 76, r.y, r.width - 92, 88), tn[i], 33, i == tab ? ThemeData.Hex(0x4a1a10) : White, i == tab ? None : Line); if (Hot(r)) tab = i; }
             if (tab == 0)
             {
@@ -141,7 +141,6 @@ namespace Bubble3D
                 else { Icon(130, cy, 90 + 22 * i, "i_gem"); TL(240, cy, 380, 60, SwapGems[i] + " gems", Ink, None); Price(764, b.center.y, 44, "i_coins", GemCoins[i]); if (hit && Pay(GemCoins[i])) { Give(0, -1, SwapGems[i]); Toast("+" + SwapGems[i] + " gems"); } }
             }
             if (tab != 3) Txt(new Rect(80, 1180, 780, 200), tab == 1 ? "Earn more coins: win levels, finish missions and open chests." : "Earn more gems: pop bubbles with gems, take the daily reward and spin the wheel.", 40, White, Line, TextAnchor.MiddleCenter, true);
-            Icon(470, 1520, 112, "back"); if (Hot(new Rect(414, 1464, 112, 112))) Back();
         }
 
         void PMission()
@@ -258,7 +257,7 @@ namespace Bubble3D
             var r = new Rect(110, 540, 720, 560); Nine(r, "white", 60, 31, ThemeData.Hex(0xffb61e)); Nine(new Rect(r.x + 10, r.y + 10, r.width - 20, r.height - 20), "white", 52, 31, ThemeData.Hex(0x5a1fae)); Icon(r.xMax - 24, r.y + 24, 96, "x");
             if (popup == "life")
             {
-                int l = Lives(); TC(470, 620, 600, 66, l > 0 ? "Hearts" : "Out of hearts", Gold, LineP); for (int i = 0; i < 5; i++) Icon(230 + 120 * i, 745, 104, "i_heart", i < l ? White : new Color(.25f, .15f, .35f));
+                int l = Lives(); TC(470, 620, 600, 66, l > 0 ? "Hearts" : "Out of hearts", Gold, LineP); for (int i = 0; i < 5; i++) Icon(230 + 120 * i, 745, 104, "i_heart", i < l ? White : new Color(.1f, .06f, .14f));
                 TC(470, 860, 620, 38, l >= MAXL ? "All hearts are full" : "Next heart in " + LifeClock(), White, LineP); if (l < MAXL) { if (Btn(new Rect(210, 930, 520, 110), "Refill: " + LIFE_COST + " coins", "b_big", true, 48) && FillLives()) popup = null; } else if (Btn(new Rect(260, 930, 420, 110), "OK", "b_big", true, 52)) popup = null;
             }
             else
@@ -277,7 +276,7 @@ namespace Bubble3D
         void DrawWon()
         {
             Sheet("s_won"); bool on = popup == null; float[] sx = { 249, 389, 551 }, sy = { 647, 621, 647 };
-            for (int i = 0; i < 3; i++) if (i >= cardStars) { var t = Pic("star" + i); Img(new Rect(sx[i], sy[i], t.width, t.height), t, new Color(.3f, .22f, .5f)); }
+            for (int i = 0; i < 3; i++) if (i >= cardStars) { var t = Pic("star" + i); Img(new Rect(sx[i], sy[i], t.width, t.height), t, new Color(.1f, .06f, .2f)); }
             TC(470, 826, 280, 40, "Level " + N(level), White, Line); TC(470, 940, 300, 68, N(score), Gold, LineP); if (wonBest) { var t = Pic("newbest"); Img(new Rect(647, 817, t.width, t.height), t); }
             var p = new List<string> { "i_coins" }; var v = new List<int> { wonCoins }; if (levelGems > 0) { p.Add("i_gem"); v.Add(levelGems); } if (wonItem >= 0) { p.Add(BI[wonItem]); v.Add(1); }
             for (int i = 0; i < p.Count; i++) { float x = 471 + (i - (p.Count - 1) / 2f) * 206; Icon(x, 1100, i == 0 ? 116 : 98, p[i]); TC(x, 1172, 180, 42, "+" + v[i], Brown, None); }

@@ -55,13 +55,22 @@ namespace Bubble3D
         static Texture2D Pic(string n) { Texture2D t; if (!pics.TryGetValue(n, out t) || t == null) pics[n] = t = Resources.Load<Texture2D>("UI/" + n); return t != null ? t : Texture2D.whiteTexture; }
         void Frame(Vector2 o, float s) { org = new Vector2(Mathf.Round(o.x), Mathf.Round(o.y)); sc = s; GUI.matrix = Matrix4x4.TRS(org, Quaternion.identity, new Vector3(s, s, 1)); }
         static bool Paint { get { return Event.current.type == EventType.Repaint; } }
+        // Some phones show GUI.color too bright on pictures, so plain shapes get their colour from the texture itself; only alpha is tinted.
+        static readonly Dictionary<int, Texture2D> dyed = new Dictionary<int, Texture2D>();
+        static Texture2D Dye(Color c, bool round)
+        {
+            Color32 k = c; int key = k.r | k.g << 8 | k.b << 16 | (round ? 1 << 24 : 0); Texture2D t; if (dyed.TryGetValue(key, out t) && t != null) return t;
+            int n = round ? 64 : 4; t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; var px = new Color32[n * n];
+            for (int i = 0; i < px.Length; i++) { float x = i % n - 31.5f, y = i / n - 31.5f; k.a = round ? (byte)(255 * Mathf.Clamp01(32 - Mathf.Sqrt(x * x + y * y))) : (byte)255; px[i] = k; }
+            t.SetPixels32(px); t.Apply(false, true); dyed[key] = t; return t;
+        }
         void Img(Rect r, Texture t) { Img(r, t, Color.white); }
         void Img(Rect r, Texture t, Color c) { if (!Paint) return; var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, t, ScaleMode.StretchToFill, true); GUI.color = o; }
         void Part2D(Rect r, Texture t, Rect uv) { if (Paint) GUI.DrawTextureWithTexCoords(r, t, uv, true); }
-        void Box(Rect r, Color c) { Img(r, Texture2D.whiteTexture, c); }
+        void Box(Rect r, Color c) { if (Paint) Img(r, Dye(c, false), new Color(1, 1, 1, c.a)); }
         // picture inside a square around a point, keeps its shape
         void Icon(float x, float y, float size, string n) { Icon(x, y, size, n, Color.white); }
-        void Icon(float x, float y, float size, string n, Color c) { if (!Paint) return; var t = Pic(n); float k = size / Mathf.Max(t.width, t.height), w = t.width * k, h = t.height * k; Img(new Rect(x - w / 2, y - h / 2, w, h), t, c); }
+        void Icon(float x, float y, float size, string n, Color c) { if (!Paint) return; Texture2D t; if (n == "white") { t = Dye(c, true); c = new Color(1, 1, 1, c.a); } else t = Pic(n); float k = size / Mathf.Max(t.width, t.height), w = t.width * k, h = t.height * k; Img(new Rect(x - w / 2, y - h / 2, w, h), t, c); }
         // rounded button: both ends keep their shape, the middle stretches
         void Pill(Rect r, string n) { Pill(r, n, Color.white); }
         void Pill(Rect r, string n, Color c)
@@ -74,7 +83,7 @@ namespace Bubble3D
         // nine-slice: b = border in units, sb = border in the picture's pixels
         void Nine(Rect r, string n, float b, float sb, Color c)
         {
-            if (!Paint) return; var t = Pic(n); b = Mathf.Min(b, Mathf.Min(r.width, r.height) / 2); float u = sb / t.width, v = sb / t.height; var o = GUI.color; GUI.color = c;
+            if (!Paint) return; Texture2D t; if (n == "white") { t = Dye(c, true); c = new Color(1, 1, 1, c.a); } else t = Pic(n); b = Mathf.Min(b, Mathf.Min(r.width, r.height) / 2); float u = sb / t.width, v = sb / t.height; var o = GUI.color; GUI.color = c;
             float[] xs = { r.x, r.x + b, r.xMax - b, r.xMax }, ys = { r.y, r.y + b, r.yMax - b, r.yMax }, us = { 0, u, 1 - u, 1 }, vs = { 1, 1 - v, v, 0 };
             for (int i = 0; i < 4; i++) { xs[i] = Snap1(xs[i], org.x); ys[i] = Snap1(ys[i], org.y); }
             for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) if (xs[i + 1] > xs[i] && ys[j + 1] > ys[j]) Part2D(new Rect(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]), t, new Rect(us[i], vs[j + 1], us[i + 1] - us[i], vs[j] - vs[j + 1]));
@@ -191,7 +200,7 @@ namespace Bubble3D
             bool can = play && moving == null && cur != null && cur.kind == "normal";
             for (int i = 0; i < 5; i++)
             {
-                bool on = can && (full || prog.inv[i] > 0); float x = px + 123 + i * 166.3f, y = ty + 94, s = 142 * (full && on ? 1 + .04f * Mathf.Sin(clock * 7 + i) : 1); Img(new Rect(x - s / 2, y - s / 2, s, s), Pic("b" + i), on || !play ? White : new Color(.55f, .55f, .62f));
+                bool on = can && (full || prog.inv[i] > 0); float x = px + 123 + i * 166.3f, y = ty + 94, s = 142 * (full && on ? 1 + .04f * Mathf.Sin(clock * 7 + i) : 1); Img(new Rect(x - s / 2, y - s / 2, s, s), Pic("b" + i), on || !play ? White : new Color(.35f, .35f, .42f));
                 if (Hot(new Rect(x - 71, y - 71, 142, 142), can)) { if (on) UseBooster(BK[i]); else Toast("Get more " + BN[i] + " in the Store"); }
                 Img(new Rect(x + 24, y + 12, 58, 58), Pic("badge")); TC(x + 53, y + 41, 52, full ? 22 : 34, full ? "FREE" : prog.inv[i].ToString(), White, ThemeData.Hex(0x8e0f12));
             }

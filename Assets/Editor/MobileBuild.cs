@@ -22,8 +22,7 @@ public static class MobileBuild {
     // Game uses the classic Input Manager (touch + IMGUI). "Both" is not supported on Android.
     var ps = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]); ps.FindProperty("activeInputHandler").intValue = 0;
     // the loading picture is shown while the engine starts, so the screen is not black
-    var sp = ps.FindProperty("androidSplashScreen"); if (sp != null) sp.objectReferenceValue = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Splash.png"); PlayerSettings.Android.splashScreenScale = AndroidSplashScreenScale.ScaleToFill;
-    PlayerSettings.SplashScreen.backgroundColor = new Color(.03f, .05f, .16f);
+    var sp = ps.FindProperty("androidSplashScreen"); if (sp != null) sp.objectReferenceValue = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Splash.png"); ps.FindProperty("AndroidSplashScreenScale").intValue = (int)AndroidSplashScreenScale.ScaleToFill; ps.FindProperty("m_ShowUnitySplashScreen").boolValue = false; ps.FindProperty("m_SplashScreenBackgroundColor").colorValue = new Color(.03f, .05f, .16f);
     // the game draws its own light: no HDR, no shadows, no extra camera copies. Saves a lot on phones
     var rp = AssetDatabase.LoadMainAssetAtPath("Assets/Settings/Mobile_RPAsset.asset"); if (rp != null) { var so = new SerializedObject(rp); so.FindProperty("m_SupportsHDR").boolValue = false; so.FindProperty("m_MainLightShadowsSupported").boolValue = false; so.FindProperty("m_AdditionalLightsRenderingMode").intValue = 0; so.FindProperty("m_AdditionalLightShadowsSupported").boolValue = false; so.FindProperty("m_RequireDepthTexture").boolValue = false; so.FindProperty("m_RequireOpaqueTexture").boolValue = false; so.FindProperty("m_MSAA").intValue = 1; so.FindProperty("m_RenderScale").floatValue = 1; so.ApplyModifiedPropertiesWithoutUndo(); } ps.ApplyModifiedPropertiesWithoutUndo();
     AssetDatabase.SaveAssets(); Debug.Log("MOBILESETUP done");
