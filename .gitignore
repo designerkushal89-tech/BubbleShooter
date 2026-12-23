@@ -1,0 +1,60 @@
+# Unity generated
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+*_DoNotShip/
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+/[Aa]ssets/Plugins/Editor/JetBrains*
+/[Aa]ssets/AssetStoreTools*
+sysinfo.txt
+crashlytics-build.properties
+
+# Builds
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# Signing keys and secrets: never commit
+*.keystore
+*.jks
+*.p12
+*.private
+*.private.meta
+.env
+google-services.json
+GoogleService-Info.plist
+
+# IDE / generated projects
+.vs/
+.vscode/
+.idea/
+.gradle/
+.consulo/
+ExportedObj/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.tmp
+*.pdb
+*.pdb.meta
+*.mdb
+
+# Unity Version Control
+.plastic/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
