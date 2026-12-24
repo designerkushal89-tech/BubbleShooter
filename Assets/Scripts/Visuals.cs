@@ -15,7 +15,6 @@ namespace Bubble3D
             throw new System.Exception("Shader not found: " + template);
         }
         public static Material Sprite() { return New("KeepSprite", "Sprites/Default"); }
-        public static Material Ice() { return new Material(Resources.Load<Shader>("Shaders/BubbleIce")); }
         public static Material Ball(Color c) { var m = new Material(Resources.Load<Shader>("Shaders/BubbleGloss")); m.SetColor("_BaseColor", c); return m; }
         public static Material Unlit(Color c) { var m = New("KeepUnlit", "Universal Render Pipeline/Unlit"); m.SetColor("_BaseColor", c); return m; }
         static readonly Dictionary<Color, Material> sparks = new Dictionary<Color, Material>();

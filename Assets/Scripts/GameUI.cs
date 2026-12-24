@@ -28,7 +28,7 @@ namespace Bubble3D
             if (down) { downPos = p; downPx = new Vector2(px.x, Screen.height - px.y); }
             if (state == St.Play)
             {
-                bool area = p.y > TOPBAR && p.y < vh - TRAY && !swapRect.Contains(p);
+                bool area = p.y > TOPBAR && p.y < vh - TRAY && !swapRect.Contains(p) && !laserRect.Contains(p) && !hintRect.Contains(p);
                 if (down && area) aiming = true;
                 if (aiming || (hover && Input.mousePresent && Input.touchCount == 0 && area && (px - lastPtr).sqrMagnitude > 0.5f)) AimAt(px);
                 if (up && aiming) { aiming = false; if (p.y < vh - TRAY) Shoot(); else homing = true; } // slide down to the boosters to cancel
@@ -166,10 +166,10 @@ namespace Bubble3D
         }
 
         // currency numbers; y = middle of the row
-        void Wallet(float y, bool home = false)
+        void Wallet(float y)
         {
-            int l = Lives(); TC(home ? 62 : 65, y, 60, 34, l.ToString(), White, ThemeData.Hex(0x9c0f14));
-            TC(home ? 156 : 152, y, 92, 31, l >= MAXL ? "Full" : LifeClock(), White, Line); TC(home ? 431 : 428, y, 108, 32, N(prog.coins), White, Line); TC(home ? 693 : 704, y, 84, 32, N(prog.gems), White, Line);
+            int l = Lives(); TC(65, y, 60, 34, l.ToString(), White, ThemeData.Hex(0x9c0f14));
+            TC(152, y, 92, 31, l >= MAXL ? "Full" : LifeClock(), White, Line); TC(428, y, 108, 32, N(prog.coins), White, Line); TC(704, y, 84, 32, N(prog.gems), White, Line);
         }
 
         void DrawHud()
@@ -188,10 +188,8 @@ namespace Bubble3D
             // moves on the wooden board
             var a = WorldUI(6.2f, SHOOT_Y - 1.75f, 1); float u = Mathf.Abs(WorldUI(MX + 1, SHOOT_Y, 1).x - WorldUI(MX, SHOOT_Y, 1).x) / 49.5f; TC(a.x, a.y, 150 * u, 78 * u, Mathf.Max(0, moves).ToString(), moves <= 5 ? new Color(1, .5f, .4f) : White, ThemeData.Hex(0x3d1208));
             // next drop and score
-            float cy = WorldUI(0, DEAD_Y - 1.35f, 0).y, lx = Mathf.Max(8, WorldUI(-9, 0, 0).x), rx = Mathf.Min(vw - 8, WorldUI(9, 0, 0).x);
-            Chip(new Rect(lx, cy - 27, 226, 54), iceShots > 0 ? "i_ice" : "i_time", iceShots > 0 ? "Frozen: " + iceShots : (every - shots % every) + (every - shots % every == 1 ? " shot" : " shots"));
-            Chip(new Rect(rx - 226, cy - 27, 226, 54), "i_trophy", N(score));
-            var sp = WorldUI(2.9f, SHOOT_Y - 3.4f, 0); swapRect = new Rect(sp.x - 42, sp.y - 42, 84, 84); Img(swapRect, Pic("swap"));
+            HintBtns(WorldUI(0, DEAD_Y - 1.35f, 0).y, play);
+            var sp = WorldUI(swapAt.x, swapAt.y, 0); swapRect = new Rect(sp.x - 42, sp.y - 42, 84, 84); Img(swapRect, Pic("swap"));
             if (Hot(swapRect, play && moving == null)) { Swap(); sfx.Play("swap"); }
 
             // boosters

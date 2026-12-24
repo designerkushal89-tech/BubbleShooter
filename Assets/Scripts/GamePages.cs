@@ -9,7 +9,7 @@ namespace Bubble3D
     public partial class GameController
     {
         string page = "home", popup; readonly List<string> nav = new List<string>(); int sel = 1, world, mapPage, tab;
-        static readonly string[] Pages = { "home", "worlds", "levels", "boost", "daily", "store", "mission", "settings", "profile", "board", "chest", "ach", "spin", "how" };
+        static readonly string[] Pages = { "home", "worlds", "levels", "boost", "daily", "store", "mission", "settings", "profile", "board", "chest", "ach", "spin", "how", "skins" };
 
         // ---------- moving between pages ----------
         void Home() { nav.Clear(); Open("home"); sel = Mathf.Clamp(prog.unlocked, 1, Levels.TOTAL); if (GiftReady() && !giftShown) { giftShown = true; Go("daily"); } }
@@ -20,7 +20,7 @@ namespace Bubble3D
             if (p == "levels") world = (Mathf.Clamp(prog.unlocked, 1, Levels.TOTAL) - 1) / 20; if (p == "worlds") mapPage = (Mathf.Clamp(prog.unlocked, 1, Levels.TOTAL) - 1) / 100; tab = t; Open(p);
         }
         void GoWorld(int w) { Go("levels"); world = w; }
-        void Open(string p) { CheckDay(); starCount = null; state = St.Menu; cardUp = false; popup = null; page = p; fade = 1; toastT = 0; UpdateGuide(); if (p == "board" && prog.lastRank > 0) popup = "league"; }
+        void Open(string p) { homeGo = null; homeDown = -1; hoBits.Clear(); CheckDay(); starCount = null; state = St.Menu; cardUp = false; popup = null; page = p; fade = 1; toastT = 0; UpdateGuide(); if (p == "board" && prog.lastRank > 0) popup = "league"; }
         void Back() { if (popup != null) { popup = null; return; } string p = nav.Count > 0 ? nav[nav.Count - 1] : "home"; if (nav.Count > 0) nav.RemoveAt(nav.Count - 1); Open(p); }
         void StartPlay(int lv) { if (Lives() <= 0) { popup = "life"; return; } popup = null; PlayLevel(lv); }
 
@@ -30,11 +30,11 @@ namespace Bubble3D
             switch (page)
             {
                 case "home": PHome(); break; case "worlds": PWorlds(); break; case "levels": PLevels(); break; case "boost": PBoost(); break; case "daily": PDaily(); break; case "store": PStore(); break; case "mission": PMission(); break;
-                case "settings": PSettings(); break; case "profile": PProfile(); break; case "board": PBoard(); break; case "chest": PChest(); break; case "ach": PAch(); break; case "spin": PSpin(); break; default: PHow(); break;
+                case "settings": PSettings(); break; case "profile": PProfile(); break; case "board": PBoard(); break; case "chest": PChest(); break; case "ach": PAch(); break; case "spin": PSpin(); break; case "skins": PSkins(); break; default: PHow(); break;
             }
             GUI.enabled = was;
         }
-        void Dot(float x, float y) { float s = 44 + 4 * Mathf.Sin(clock * 6); Icon(x, y, s, "badge"); TC(x, y, 40, 30, "!", White, None); }
+        void Dot(float x, float y, float size = 44) { float s = size + 4 * Mathf.Sin(clock * 6); Icon(x, y, s, "badge"); TC(x, y, 40, size * .68f, "!", White, None); }
         void TopBar()
         {
             Wallet(46); if (Hot(new Rect(14, 8, 250, 78))) popup = "life"; if (Hot(new Rect(284, 8, 268, 78))) Go("store", 1); if (Hot(new Rect(568, 8, 252, 78))) Go("store", 2); if (page != "settings" && Hot(new Rect(840, 4, 86, 86))) Go("settings");
@@ -44,14 +44,14 @@ namespace Bubble3D
         { Nine(r, "white", r.height / 2, 31, ThemeData.Hex(0x261a5c)); Fill(new Rect(r.x + 3, r.y + 3, r.width - 6, r.height - 6), part, fill); TC(r.center.x, r.center.y, r.width - 20, size, s, White, fill == "barfill" ? LineG : LineB); }
         void Fill(Rect r, float part, string fill = "barfill") { part = Mathf.Clamp01(part); if (part > 0) Pill(new Rect(r.x, r.y, Mathf.Max(r.height * .9f, r.width * part), r.height), fill); }
 
+        bool EventReady() { return MissionReady() || GoalReady() || prog.lastRank > 0 || ChestLeft(0) == 0; } // something to collect on the Events page
+        // The home picture has its own pixels: 864 x 1821 for the design, plus soft edges (130 left and right, 80 above, 143 below) for other screen shapes. Movement: GameHome.cs
         void PHome()
         {
-            Sheet("s_home"); Wallet(57, true);
-            if (Hot(new Rect(16, 18, 250, 84))) popup = "life"; if (Hot(new Rect(298, 18, 248, 84))) Go("store", 1); if (Hot(new Rect(572, 18, 234, 84))) Go("store", 2); if (Hot(new Rect(830, 14, 96, 98))) Go("settings");
-            if (Hot(new Rect(183, 996, 576, 166))) { sel = Mathf.Clamp(prog.unlocked, 1, Levels.TOTAL); Go("boost"); }
-            if (Hot(new Rect(204, 1187, 532, 142))) Go("worlds");
-            string[] to = { "daily", "store", "spin", "mission" }; bool[] dot = { GiftReady(), false, SpinFree(), MissionReady() || GoalReady() || prog.lastRank > 0 || ChestLeft(0) == 0 };
-            for (int i = 0; i < 4; i++) { if (Hot(new Rect(55 + 215 * i, 1373, 190, 212), true, 34)) Go(to[i]); if (dot[i]) Dot(232 + 215 * i, 1388); }
+            if (Paint) homeDown = -1; HomeSheet(); int l = Lives(); TC(76, 86, 56, 36, l.ToString(), White, ThemeData.Hex(0x9c0f14)); TC(167, 88, 88, 31, l >= MAXL ? "Full" : LifeClock(), White, Line); TC(418, 88, 92, 32, N(prog.coins), White, Line); TC(645, 88, 72, 32, N(prog.gems), White, Line);
+            if (Hot(new Rect(30, 46, 238, 82))) popup = "life"; if (Hot(new Rect(290, 46, 232, 82))) { Go("store", 1); return; } if (Hot(new Rect(538, 46, 206, 82))) { Go("store", 2); return; }
+            HomeBtn(0, () => { sel = Mathf.Clamp(prog.unlocked, 1, Levels.TOTAL); Go("boost"); }); HomeBtn(1, () => Go("worlds")); HomeBtn(2, () => Go("daily")); HomeBtn(3, () => Go("store")); HomeBtn(4, () => Go("spin")); HomeBtn(5, OpenSkins); HomeBtn(6, () => Go("settings"));
+            if (GiftReady()) Dot(198, 1501, 52); if (SpinFree()) Dot(608, 1501, 52); if (EventReady()) Dot(836, 54, 46);
         }
 
         void PWorlds()
@@ -100,7 +100,7 @@ namespace Bubble3D
                 TC(x + 6, y, 74, 46, prog.inv[i].ToString(), Ink, None); Icon(x - 104, y, 40, "i_coins"); TL(x - 80, y, 62, 28, PRICE[i].ToString(), Ink, None);
                 if (Hot(new Rect(plus[i % 3] - 36, y - 36, 72, 72)) && Pay(PRICE[i])) { Give(0, i); Toast("+1 " + BN[i]); }
             }
-            BackBtn(1502); if (Hot(new Rect(208, 1443, 524, 134))) StartPlay(sel);
+            BackBtn(1502); SkinBtn(840, 1498); if (Hot(new Rect(208, 1443, 524, 134))) StartPlay(sel);
         }
 
         void PDaily()
@@ -167,19 +167,24 @@ namespace Bubble3D
         void Toggle(float y, string key, bool on, Action<bool> set) { var r = new Rect(701, y - 34, 157, 68); Img(r, Pic(on ? "tog_on" : "tog_off")); TC(on ? 752 : 806, y, 90, 34, on ? "ON" : "OFF", White, None); if (Hot(r)) set(!on); }
         void PSettings()
         {
-            Sheet("s_settings"); TopBar(); if (page != "settings") return;
+            Sheet("s_settings"); TopBar(); if (page != "settings") return; var oldSave = OldSave();
             Toggle(580, "", !sfx.muted, v => { sfx.muted = !v; PlayerPrefs.SetInt("bubble3d-mute", v ? 0 : 1); PlayerPrefs.Save(); }); Toggle(708, "", sfx.MusicOn, v => sfx.MusicOn = v);
             TL(235, 812, 440, 41, "Vibration", ThemeData.Hex(0x2a0d3a), None); TL(235, 852, 440, 29, "Phone buzz on big moments", ThemeData.Hex(0x4a2a55), None); Toggle(833, "", PlayerPrefs.GetInt("bubble3d-buzz", 1) == 1, v => { PlayerPrefs.SetInt("bubble3d-buzz", v ? 1 : 0); PlayerPrefs.Save(); if (v) Buzz(); });
             TC(715, 977, 150, 35, QNames[quality], Ink, None); if (Hot(new Rect(616, 942, 242, 70))) { SetQuality((quality + 1) % 3); PlayerPrefs.Save(); }
-            string[] t = { "How to Play", "My Profile", resetArm > clock ? "Tap to confirm" : "Reset Progress", "Achievements" };
+            string[] t = { "How to Play", "My Profile", oldSave != null ? "Undo Reset" : "Reset Progress", "Achievements" };
             for (int i = 0; i < 4; i++)
             {
-                var r = new Rect(i % 2 == 0 ? 74 : 484, i < 2 ? 1092 : 1212, i % 2 == 0 ? 392 : 384, 102); Txt(new Rect(r.x + 126, r.y, r.width - 140, 96), t[i], 37, i == 2 && resetArm > clock ? new Color(.8f, .05f, .1f) : ThemeData.Hex(0x2a0d3a), None, TextAnchor.MiddleLeft); if (!Hot(r)) continue;
-                if (i == 0) Go("how"); else if (i == 1) Go("profile"); else if (i == 3) Go("ach"); else if (resetArm > clock) { resetArm = 0; string nm = prog.name; prog = new Progress { name = nm }; CheckDay(); prog.Save(); Toast("Progress was reset"); } else resetArm = clock + 4; return;
+                var r = new Rect(i % 2 == 0 ? 74 : 484, i < 2 ? 1092 : 1212, i % 2 == 0 ? 392 : 384, 102); Txt(new Rect(r.x + 126, r.y, r.width - 140, 96), t[i], 37, ThemeData.Hex(0x2a0d3a), None, TextAnchor.MiddleLeft); if (!Hot(r)) continue;
+                if (i == 0) Go("how"); else if (i == 1) Go("profile"); else if (i == 3) Go("ach"); else popup = oldSave != null ? "undo" : "reset"; return;
             }
-            TC(466, 1400, 600, 32, "Version " + Application.version, ThemeData.Hex(0x4a2a55), None); BackBtn(1504);
+            Icon(143, 1382, 84, "i_event"); TL(204, 1364, 560, 39, "Events", ThemeData.Hex(0x2a0d3a), None); TL(204, 1402, 600, 28, "Missions, achievements, league and chests", ThemeData.Hex(0x4a2a55), None); if (EventReady()) Dot(842, 1342, 48); if (Hot(new Rect(76, 1332, 789, 102))) { Go("mission"); return; }
+            TC(466, 1462, 600, 30, "Version " + Application.version, ThemeData.Hex(0x4a2a55), None); BackBtn(1504);
         }
-        float resetArm;
+        // Reset asks first and keeps the old progress, so it can be brought back until the new one has come further.
+        Progress oldCache; bool oldRead;
+        Progress OldSave() { if (!oldRead) { oldRead = true; oldCache = Progress.LoadOld(); } return oldCache != null && oldCache.unlocked >= prog.unlocked ? oldCache : null; }
+        void ResetProgress() { prog.SaveOld(); oldRead = false; prog = new Progress { name = prog.name }; CheckDay(); prog.Save(); Toast("Progress was reset"); }
+        void UndoReset() { var o = OldSave(); if (o == null) return; prog = o; Progress.DropOld(); oldRead = true; oldCache = null; CheckDay(); prog.Save(); Toast("Progress is back!"); }
 
         // ---------- profile ----------
         TouchScreenKeyboard keys;
@@ -259,6 +264,12 @@ namespace Bubble3D
             {
                 int l = Lives(); TC(470, 620, 600, 66, l > 0 ? "Hearts" : "Out of hearts", Gold, LineP); for (int i = 0; i < 5; i++) Icon(230 + 120 * i, 745, 104, "i_heart", i < l ? White : new Color(.1f, .06f, .14f));
                 TC(470, 860, 620, 38, l >= MAXL ? "All hearts are full" : "Next heart in " + LifeClock(), White, LineP); if (l < MAXL) { if (Btn(new Rect(210, 930, 520, 110), "Refill: " + LIFE_COST + " coins", "b_big", true, 48) && FillLives()) popup = null; } else if (Btn(new Rect(260, 930, 420, 110), "OK", "b_big", true, 52)) popup = null;
+            }
+            else if (popup == "reset" || popup == "undo")
+            {
+                bool un = popup == "undo"; var o = un ? OldSave() : prog; if (o == null) { popup = null; return; } TC(470, 620, 600, 60, un ? "Undo reset?" : "Reset progress?", Gold, LineP);
+                TC(470, 712, 640, 40, un ? "Your saved progress comes back:" : "You will lose all of this:", White, LineP); TC(470, 772, 640, 46, "Level " + N(o.unlocked) + "   |   " + N(o.TotalStars()) + " stars   |   " + N(o.coins) + " coins", White, LineP);
+                if (Btn(new Rect(190, 836, 560, 110), un ? "Bring it back" : "Keep my progress", "b_big", true, 48)) { if (un) UndoReset(); popup = null; } if (Btn(new Rect(310, 974, 320, 78), un ? "Not now" : "Reset all", "b_gray", true, 36)) { if (!un) ResetProgress(); popup = null; }
             }
             else
             {

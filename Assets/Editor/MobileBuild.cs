@@ -42,7 +42,8 @@ public static class MobileBuild {
 class UiImport : AssetPostprocessor {
   void OnPreprocessTexture() {
     if (!assetPath.StartsWith("Assets/Resources/UI/")) return; var t = (TextureImporter)assetImporter; bool sheet = Path.GetFileName(assetPath).StartsWith("s_") || Path.GetFileName(assetPath).StartsWith("bg");
-    t.textureType = TextureImporterType.Default; t.mipmapEnabled = false; t.wrapMode = TextureWrapMode.Clamp; t.npotScale = TextureImporterNPOTScale.None; t.maxTextureSize = 2048; t.alphaIsTransparency = !sheet; t.isReadable = false; t.textureCompression = TextureImporterCompression.CompressedHQ;
+    t.textureType = TextureImporterType.Default; t.mipmapEnabled = false; t.wrapMode = TextureWrapMode.Clamp; t.npotScale = TextureImporterNPOTScale.None; t.maxTextureSize = 2048; t.alphaIsTransparency = !sheet; t.isReadable = false; t.textureCompression = TextureImporterCompression.CompressedHQ; string file = Path.GetFileName(assetPath);
+    if (file.StartsWith("set_") || file == "balls.png") { t.mipmapEnabled = true; t.mipMapBias = -.5f; } if (file == "laser_parts.png") { t.sRGBTexture = false; t.alphaIsTransparency = false; } // bubbles are drawn small; the laser parts are masks
     var a = t.GetPlatformTextureSettings("Android"); a.overridden = true; a.maxTextureSize = 2048; a.format = sheet ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_4x4; t.SetPlatformTextureSettings(a);
   }
   void OnPreprocessAudio() { if (!assetPath.EndsWith("Sfx/music.wav")) return; var a = (AudioImporter)assetImporter; var s = a.defaultSampleSettings; s.loadType = AudioClipLoadType.Streaming; s.compressionFormat = AudioCompressionFormat.Vorbis; s.quality = .45f; a.defaultSampleSettings = s; }

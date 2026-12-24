@@ -14,6 +14,7 @@ namespace Bubble3D
         public int coins = 100; public int[] inv = { 1, 1, 1, 1, 1 };
         public int gems, chests, keys = 1; public long[] chestAt = new long[4]; public string spinDay = "";
         public int lives = 5; public long lifeAt;
+        public int ball, gun; // chosen bubble set and launcher
         // numbers for the profile and the achievements
         public string name = "Player"; public int plays, wins, popped, boosts, bestCombo, bestStreak, trophies; public float playSec;
         public bool[] goalDone = new bool[6]; public List<int> worldDone = new List<int>();
@@ -53,6 +54,10 @@ namespace Bubble3D
             if (wins == 0) for (int i = 1; i <= Levels.TOTAL; i++) if (stars[i] > 0) { wins++; plays++; } // saves from before these numbers were kept
         }
         public void Save() { PlayerPrefs.SetString(Key, JsonUtility.ToJson(this)); PlayerPrefs.Save(); }
+        // progress from before a reset
+        public void SaveOld() { PlayerPrefs.SetString(Key + "-old", JsonUtility.ToJson(this)); PlayerPrefs.Save(); }
+        public static void DropOld() { PlayerPrefs.DeleteKey(Key + "-old"); PlayerPrefs.Save(); }
+        public static Progress LoadOld() { try { var p = JsonUtility.FromJson<Progress>(PlayerPrefs.GetString(Key + "-old", "")); if (p != null && p.stars != null && p.best != null) { p.Fix(); return p; } } catch (Exception) { } return null; }
         public int TotalStars() { int t = 0; for (int i = 1; i <= Levels.TOTAL; i++) t += stars[i]; return t; }
     }
 }

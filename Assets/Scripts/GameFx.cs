@@ -51,8 +51,8 @@ namespace Bubble3D
             var g = Glow(type, type == "ring" ? ringMat : dotMat, dynRoot); p.z = z; g.transform.position = p; g.transform.localScale = Vector3.zero; Tint(g, c); fx.Add(new Fx { go = g, type = type, size = size, life = life, col = c, v = v });
         }
         void Ring(Vector3 p, float size, float life, Color c) { Soft("ring", p, size, life, c, Vector3.zero, -1.2f); }
-        void Bit(Material m, Vector3 p, float speed)
-        { var g = Visuals.MeshObject("ball", m, dynRoot); g.transform.position = p + (Vector3)Random.insideUnitCircle * .5f; float a = Random.value * 6.28f, s = speed * Random.Range(.4f, 1.1f); fx.Add(new Fx { go = g, type = "bit", size = Random.Range(.16f, .34f), life = Random.Range(.45f, .75f), v = new Vector3(Mathf.Cos(a) * s, Mathf.Sin(a) * s + 3, -Random.Range(3f, 9f)) }); }
+        void Bit(Material m, Vector3 p, float speed, int ball = -1)
+        { var g = ball >= 0 ? BallGo(ball) : Visuals.MeshObject("ball", m, dynRoot); g.transform.position = p + (Vector3)Random.insideUnitCircle * .5f; float a = Random.value * 6.28f, s = speed * Random.Range(.4f, 1.1f); fx.Add(new Fx { go = g, type = "bit", size = Random.Range(.16f, .34f), life = Random.Range(.45f, .75f), v = new Vector3(Mathf.Cos(a) * s, Mathf.Sin(a) * s + 3, -Random.Range(3f, 9f)) }); }
         void Boom(Vector3 p)
         {
             Soft("puff", p, 15, .22f, new Color(1, 1, .85f, 1), Vector3.zero, -1.8f); Ring(p, 17, .5f, new Color(1, .95f, .7f, 1)); Ring(p, 11, .38f, new Color(1, .55f, .15f, 1));

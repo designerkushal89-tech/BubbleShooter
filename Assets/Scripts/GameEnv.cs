@@ -23,7 +23,7 @@ namespace Bubble3D
             float c = Mathf.Clamp01(cheerT / .6f), hop = won ? Mathf.Abs(Mathf.Sin(clock * 6)) : Mathf.Sin(c * Mathf.PI), idle = Mathf.Sin(clock * 2.4f), look = state == St.Play ? Mathf.Cos(angle) * -4 : 0;
             var p = dragonT.position; p.y = SHOOT_Y - 3.05f + hop * 1.2f; dragonT.position = p;
             dragonT.localScale = new Vector3(1 + .012f * idle - .05f * hop, 1 - .016f * idle + .07f * hop - .1f * sadT, 1); dragonT.localRotation = Quaternion.Euler(0, 0, look + (won ? 6 * Mathf.Sin(clock * 6) : 0) + sadT * 5);
-            float k = 1 + .02f * Mathf.Sin(clock * 3) + .1f * recoil; ringA.localScale = new Vector3(k, k, 1);
+            float k = 1 + .02f * Mathf.Sin(clock * 3) + .1f * recoil; ringA.localScale = new Vector3(k, k, 1); if (gunT != null) gunT.localScale = new Vector3(1 + .05f * recoil, 1 - .07f * recoil, 1);
         }
 
         // ---------- soft shadow under every bubble: one mesh, one draw call ----------
