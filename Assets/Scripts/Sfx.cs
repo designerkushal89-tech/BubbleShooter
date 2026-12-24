@@ -19,26 +19,26 @@ namespace Bubble3D
         void Awake()
         {
             src = gameObject.AddComponent<AudioSource>();
-            Add("shoot", Tone(700, 250, 0.10f, 0, 0.35f));
-            Add("pop", Tone(520, 900, 0.09f, 0, 0.4f));
-            Add("stick", Tone(180, 120, 0.08f, 1, 0.4f));
-            Add("bounce", Tone(400, 500, 0.05f, 0, 0.25f));
-            Add("drop", Tone(160, 70, 0.25f, 1, 0.5f));
-            Add("fall", Tone(600, 150, 0.30f, 0, 0.3f));
-            Add("power", Seq(new float[] { 523, 659, 784, 1046 }, 0.08f, 0.35f));
-            Add("win", Seq(new float[] { 523, 659, 784, 1046, 1318 }, 0.12f, 0.4f));
-            Add("lose", Seq(new float[] { 392, 330, 262, 196 }, 0.18f, 0.4f));
-            Add("click", Tone(600, 500, 0.05f, 0, 0.3f));
-            Add("swap", Tone(400, 700, 0.08f, 0, 0.3f));
-            Add("bomb", Noise(0.5f, 0.6f));
-            Add("fire", Tone(300, 900, 0.3f, 2, 0.35f));
-            Add("ice", Tone(1400, 900, 0.10f, 0, 0.3f));
-            Add("stone", Noise(0.15f, 0.5f));
-            Add("rainbow", Seq(new float[] { 800, 1000, 1200, 1600 }, 0.05f, 0.3f));
+            Add("shoot", () => Tone(700, 250, 0.10f, 0, 0.35f));
+            Add("pop", () => Tone(520, 900, 0.09f, 0, 0.4f));
+            Add("stick", () => Tone(180, 120, 0.08f, 1, 0.4f));
+            Add("bounce", () => Tone(400, 500, 0.05f, 0, 0.25f));
+            Add("drop", () => Tone(160, 70, 0.25f, 1, 0.5f));
+            Add("fall", () => Tone(600, 150, 0.30f, 0, 0.3f));
+            Add("power", () => Seq(new float[] { 523, 659, 784, 1046 }, 0.08f, 0.35f));
+            Add("win", () => Seq(new float[] { 523, 659, 784, 1046, 1318 }, 0.12f, 0.4f));
+            Add("lose", () => Seq(new float[] { 392, 330, 262, 196 }, 0.18f, 0.4f));
+            Add("click", () => Tone(600, 500, 0.05f, 0, 0.3f));
+            Add("swap", () => Tone(400, 700, 0.08f, 0, 0.3f));
+            Add("bomb", () => Noise(0.5f, 0.6f));
+            Add("fire", () => Tone(300, 900, 0.3f, 2, 0.35f));
+            Add("ice", () => Tone(1400, 900, 0.10f, 0, 0.3f));
+            Add("stone", () => Noise(0.15f, 0.5f));
+            Add("rainbow", () => Seq(new float[] { 800, 1000, 1200, 1600 }, 0.05f, 0.3f));
         }
 
         // a file in Resources/Sfx with the same name replaces the synthesised sound
-        void Add(string k, AudioClip c) { var f = Resources.Load<AudioClip>("Sfx/" + k); clips[k] = f != null ? f : c; }
+        void Add(string k, System.Func<AudioClip> make) { var f = Resources.Load<AudioClip>("Sfx/" + k); clips[k] = f != null ? f : make(); }
 
         public void Play(string k, float pitch = 1f)
         {

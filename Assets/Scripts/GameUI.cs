@@ -19,7 +19,7 @@ namespace Bubble3D
         Vector2 WorldUI(float x, float y, float z) { return ToUI(cam.WorldToScreenPoint(new Vector3(x, y, z))); }
 
         // ---------- touch / mouse / keys (called from Update) ----------
-        bool aiming; Vector2 lastPtr, downPos, downPx; Rect swapRect;
+        bool aiming, hover = !Application.isMobilePlatform; Vector2 lastPtr, downPos, downPx; Rect swapRect;
         void HandleInput(float dt) { Pointer(Input.mousePosition, Input.GetMouseButtonDown(0), Input.GetMouseButton(0), Input.GetMouseButtonUp(0), dt); }
         void Pointer(Vector2 px, bool down, bool held, bool up, float dt)
         {
@@ -30,10 +30,10 @@ namespace Bubble3D
             {
                 bool area = p.y > TOPBAR && p.y < vh - TRAY && !swapRect.Contains(p);
                 if (down && area) aiming = true;
-                if (aiming || (Input.mousePresent && Input.touchCount == 0 && area && (px - lastPtr).sqrMagnitude > 0.5f)) AimAt(px);
-                if (up && aiming) { aiming = false; if (p.y < vh - TRAY) Shoot(); } // slide down to the boosters to cancel
+                if (aiming || (hover && Input.mousePresent && Input.touchCount == 0 && area && (px - lastPtr).sqrMagnitude > 0.5f)) AimAt(px);
+                if (up && aiming) { aiming = false; if (p.y < vh - TRAY) Shoot(); else homing = true; } // slide down to the boosters to cancel
                 float turn = (Input.GetKey(KeyCode.LeftArrow) ? 1 : 0) - (Input.GetKey(KeyCode.RightArrow) ? 1 : 0);
-                if (turn != 0) { angle = ClampA(angle + turn * 1.5f * dt); UpdateGuide(); }
+                if (turn != 0) { homing = false; angle = ClampA(angle + turn * 1.5f * dt); UpdateGuide(); }
                 if (Input.GetKeyDown(KeyCode.Space)) Shoot();
             }
             else aiming = false;
@@ -191,7 +191,7 @@ namespace Bubble3D
             float cy = WorldUI(0, DEAD_Y - 1.35f, 0).y, lx = Mathf.Max(8, WorldUI(-9, 0, 0).x), rx = Mathf.Min(vw - 8, WorldUI(9, 0, 0).x);
             Chip(new Rect(lx, cy - 27, 226, 54), iceShots > 0 ? "i_ice" : "i_time", iceShots > 0 ? "Frozen: " + iceShots : (every - shots % every) + (every - shots % every == 1 ? " shot" : " shots"));
             Chip(new Rect(rx - 226, cy - 27, 226, 54), "i_trophy", N(score));
-            var sp = WorldUI(2.45f, SHOOT_Y - 2.95f, 0); swapRect = new Rect(sp.x - 42, sp.y - 42, 84, 84); Img(swapRect, Pic("swap"));
+            var sp = WorldUI(2.9f, SHOOT_Y - 3.4f, 0); swapRect = new Rect(sp.x - 42, sp.y - 42, 84, 84); Img(swapRect, Pic("swap"));
             if (Hot(swapRect, play && moving == null)) { Swap(); sfx.Play("swap"); }
 
             // boosters

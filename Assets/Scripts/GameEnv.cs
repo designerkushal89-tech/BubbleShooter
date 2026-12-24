@@ -15,7 +15,7 @@ namespace Bubble3D
         void BuildMascot()
         {
             Pict("rock", -6.1f, -3.75f, 6.75f, 1.1f, 2905); dragonT = Pict("dragon", -6.25f, -.32f, 6.15f, 1, 2910, true); Pict("sign", 6.2f, -1.85f, 4.5f, 1, 2906);
-            ringB = Pict("ring_b", 0, -1.92f, 5.06f, .95f, 2912); ringA = Pict("ring_a", 0, 0, 3.62f, .9f, 2914);
+            ringB = Pict("ring_b", 0, -2.12f, 5.9f, .95f, 2912); ringA = Pict("ring_a", 0, 0, 4.25f, .9f, 2914);
         }
         void UpdateMascot(float dt)
         {
